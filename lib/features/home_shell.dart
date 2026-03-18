@@ -19,6 +19,8 @@ class _PosHomeShellState extends State<PosHomeShell> {
   String productQuery = '';
   String customerQuery = '';
   String orderQuery = '';
+  String productCategoryFilter = 'Todas';
+  String orderStatusFilter = 'Todos';
   final quantityController = TextEditingController(text: '1');
   final discountController = TextEditingController(text: '0');
   String paymentMethod = 'Tarjeta';
@@ -127,7 +129,6 @@ class _PosHomeShellState extends State<PosHomeShell> {
 
   Widget _dashboard() {
     final currency = NumberFormat.currency(locale: 'es_MX', symbol: r'$');
-
     return FutureBuilder<Map<String, Object?>>(
       future: widget.store.dashboardStats(),
       builder: (context, snapshot) {
@@ -140,33 +141,120 @@ class _PosHomeShellState extends State<PosHomeShell> {
             widget.store.products.where((p) => p.stock <= p.minStock).length;
         final inventoryValue =
             (stats?['inventoryValue'] as num?)?.toDouble() ?? 0;
+        final salesTodayCount = (stats?['salesTodayCount'] as int?) ?? 0;
 
         return _page(
           'Dashboard',
           'Resumen general del negocio',
-          Wrap(
-            spacing: 16,
-            runSpacing: 16,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _metric(
-                'Ventas de hoy',
-                currency.format(salesToday),
-                Icons.attach_money_rounded,
+              Wrap(
+                spacing: 16,
+                runSpacing: 16,
+                children: [
+                  _metric(
+                    'Ventas de hoy',
+                    currency.format(salesToday),
+                    Icons.attach_money_rounded,
+                  ),
+                  _metric(
+                    'Pedidos activos',
+                    activeOrders.toString(),
+                    Icons.assignment_turned_in_rounded,
+                  ),
+                  _metric(
+                    'Stock bajo',
+                    lowStock.toString(),
+                    Icons.warning_amber_rounded,
+                  ),
+                  _metric(
+                    'Valor inventario',
+                    currency.format(inventoryValue),
+                    Icons.payments_outlined,
+                  ),
+                ],
               ),
-              _metric(
-                'Pedidos activos',
-                activeOrders.toString(),
-                Icons.assignment_turned_in_rounded,
-              ),
-              _metric(
-                'Stock bajo',
-                lowStock.toString(),
-                Icons.warning_amber_rounded,
-              ),
-              _metric(
-                'Valor inventario',
-                currency.format(inventoryValue),
-                Icons.payments_outlined,
+              const SizedBox(height: 16),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Pulso del día',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            _summary(
+                              'Ventas registradas hoy',
+                              salesTodayCount.toString(),
+                            ),
+                            _summary(
+                              'Pedidos pendientes',
+                              activeOrders.toString(),
+                            ),
+                            _summary(
+                              'Productos en alerta',
+                              lowStock.toString(),
+                              bold: true,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Últimas ventas',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            if (widget.store.sales.isEmpty)
+                              const Text('Todavía no hay ventas registradas.')
+                            else
+                              ...widget.store.sales
+                                  .take(4)
+                                  .map(
+                                    (sale) => ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: Text(
+                                        sale.customerName?.isNotEmpty == true
+                                            ? sale.customerName!
+                                            : 'Venta general',
+                                      ),
+                                      subtitle: Text(
+                                        '${sale.items.length} artículos • ${DateFormat('dd/MM HH:mm').format(sale.createdAt)}',
+                                      ),
+                                      trailing: Text(
+                                        currency.format(sale.total),
+                                      ),
+                                    ),
+                                  ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -177,28 +265,55 @@ class _PosHomeShellState extends State<PosHomeShell> {
 
   Widget _products() {
     final currency = NumberFormat.currency(locale: 'es_MX', symbol: r'$');
-    final filtered = productQuery.trim().isEmpty
-        ? widget.store.products
-        : widget.store.products
-              .where(
-                (p) =>
-                    p.name.toLowerCase().contains(productQuery.toLowerCase()) ||
-                    p.category.toLowerCase().contains(
-                      productQuery.toLowerCase(),
-                    ),
-              )
-              .toList();
+    final categories = [
+      'Todas',
+      ...{...widget.store.products.map((p) => p.category)}.toList()..sort(),
+    ];
+    final filtered = widget.store.products.where((p) {
+      final matchesQuery =
+          productQuery.trim().isEmpty ||
+          p.name.toLowerCase().contains(productQuery.toLowerCase()) ||
+          p.category.toLowerCase().contains(productQuery.toLowerCase());
+      final matchesCategory =
+          productCategoryFilter == 'Todas' ||
+          p.category == productCategoryFilter;
+      return matchesQuery && matchesCategory;
+    }).toList();
+
     return _page(
       'Productos',
-      'CRUD completo con validación básica',
+      'CRUD completo con filtros útiles',
       Card(
         child: Padding(
           padding: const EdgeInsets.all(18),
           child: Column(
             children: [
-              TextField(
-                onChanged: (value) => setState(() => productQuery = value),
-                decoration: _input('Buscar producto o categoría'),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      onChanged: (value) =>
+                          setState(() => productQuery = value),
+                      decoration: _input('Buscar producto o categoría'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 220,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: productCategoryFilter,
+                      items: categories
+                          .map(
+                            (c) => DropdownMenuItem(value: c, child: Text(c)),
+                          )
+                          .toList(),
+                      onChanged: (value) => setState(
+                        () => productCategoryFilter = value ?? 'Todas',
+                      ),
+                      decoration: _input('Categoría'),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               Align(
@@ -279,6 +394,25 @@ class _PosHomeShellState extends State<PosHomeShell> {
                           ),
                         ),
                         const SizedBox(height: 12),
+                        DropdownButtonFormField<Customer?>(
+                          initialValue: draft.customer,
+                          items: [
+                            const DropdownMenuItem<Customer?>(
+                              value: null,
+                              child: Text('Venta sin cliente'),
+                            ),
+                            ...widget.store.customers.map(
+                              (c) => DropdownMenuItem<Customer?>(
+                                value: c,
+                                child: Text(c.name),
+                              ),
+                            ),
+                          ],
+                          onChanged: (value) =>
+                              setState(() => draft.customer = value),
+                          decoration: _input('Cliente'),
+                        ),
+                        const SizedBox(height: 12),
                         DropdownButtonFormField<Product>(
                           initialValue: selectedProduct,
                           items: widget.store.products
@@ -348,7 +482,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                                     bottom: 8,
                                   ),
                                   title: Text(
-                                    '${sale.items.length} artículos • ${sale.paymentMethod}',
+                                    '${sale.customerName?.isNotEmpty == true ? sale.customerName! : 'Venta general'} • ${sale.paymentMethod}',
                                   ),
                                   subtitle: Text(
                                     DateFormat(
@@ -446,6 +580,10 @@ class _PosHomeShellState extends State<PosHomeShell> {
                               'dd/MM/yyyy HH:mm',
                             ).format(DateTime.now()),
                           ),
+                          if (draft.customer != null) ...[
+                            const SizedBox(height: 4),
+                            Text('Cliente: ${draft.customer!.name}'),
+                          ],
                           const Divider(),
                           if (draft.items.isEmpty)
                             const Text('Sin artículos')
@@ -514,6 +652,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                                           items: draft.items,
                                           paymentMethod: paymentMethod,
                                           discount: discount,
+                                          customerName: draft.customer?.name,
                                         );
                                     if (context.mounted) {
                                       ScaffoldMessenger.of(
@@ -542,6 +681,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                                 items: draft.items,
                                 paymentMethod: paymentMethod,
                                 discount: discount,
+                                customerName: draft.customer?.name,
                               );
                               draft.clear();
                               setState(() {});
@@ -568,32 +708,56 @@ class _PosHomeShellState extends State<PosHomeShell> {
 
   Widget _orders() {
     final currency = NumberFormat.currency(locale: 'es_MX', symbol: r'$');
-    final filtered = orderQuery.trim().isEmpty
-        ? widget.store.orders
-        : widget.store.orders
-              .where(
-                (o) =>
-                    o.id.toLowerCase().contains(orderQuery.toLowerCase()) ||
-                    o.customer.toLowerCase().contains(
-                      orderQuery.toLowerCase(),
-                    ) ||
-                    o.description.toLowerCase().contains(
-                      orderQuery.toLowerCase(),
-                    ) ||
-                    o.status.toLowerCase().contains(orderQuery.toLowerCase()),
-              )
-              .toList();
+    const statuses = [
+      'Todos',
+      'Confirmado',
+      'En preparación',
+      'Listo',
+      'Entregado',
+    ];
+    final filtered = widget.store.orders.where((o) {
+      final matchesQuery =
+          orderQuery.trim().isEmpty ||
+          o.id.toLowerCase().contains(orderQuery.toLowerCase()) ||
+          o.customer.toLowerCase().contains(orderQuery.toLowerCase()) ||
+          o.description.toLowerCase().contains(orderQuery.toLowerCase()) ||
+          o.status.toLowerCase().contains(orderQuery.toLowerCase());
+      final matchesStatus =
+          orderStatusFilter == 'Todos' || o.status == orderStatusFilter;
+      return matchesQuery && matchesStatus;
+    }).toList();
     return _page(
       'Pedidos',
-      'Gestión de entregas',
+      'Gestión de entregas con filtros',
       Card(
         child: Padding(
           padding: const EdgeInsets.all(18),
           child: Column(
             children: [
-              TextField(
-                onChanged: (value) => setState(() => customerQuery = value),
-                decoration: _input('Buscar cliente, ciudad o teléfono'),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      onChanged: (value) => setState(() => orderQuery = value),
+                      decoration: _input('Buscar pedido, cliente o estado'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 220,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: orderStatusFilter,
+                      items: statuses
+                          .map(
+                            (s) => DropdownMenuItem(value: s, child: Text(s)),
+                          )
+                          .toList(),
+                      onChanged: (value) =>
+                          setState(() => orderStatusFilter = value ?? 'Todos'),
+                      decoration: _input('Estado'),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               Align(
@@ -1064,7 +1228,6 @@ class _PosHomeShellState extends State<PosHomeShell> {
                     () => error = 'El stock mínimo debe ser 0 o mayor.',
                   );
                 }
-
                 final product = Product(
                   id:
                       initial?.id ??
@@ -1424,7 +1587,7 @@ class _Sidebar extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
             ),
             child: const Text(
-              'Ahora hay validaciones, ticket visual y reportes con filtro por fecha. Nada mal.',
+              'Ahora las ventas pueden ir asociadas a cliente y los filtros ya sirven de verdad.',
             ),
           ),
         ],

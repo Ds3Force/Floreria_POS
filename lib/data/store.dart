@@ -32,29 +32,32 @@ class PosStore extends ChangeNotifier {
   static Future<PosStore> load() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
-
     final dir = await getApplicationSupportDirectory();
     final dbPath = p.join(dir.path, 'floreria_pos.db');
     final database = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onCreate: (db, version) async {
           await _createSchema(db);
           await _seedDefaultsIfEmpty(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
+          await _createSchema(db);
           if (oldVersion < 2) {
-            await _createSchema(db);
             await _migrateLegacyIfNeeded(db);
             await db.execute('DROP TABLE IF EXISTS $_legacyTable');
-            await _seedDefaultsIfEmpty(db);
           }
+          if (oldVersion < 3) {
+            await _ensureSalesCustomerColumn(db);
+          }
+          await _seedDefaultsIfEmpty(db);
         },
       ),
     );
 
     await _createSchema(database);
+    await _ensureSalesCustomerColumn(database);
     await _migrateLegacyIfNeeded(database);
     await _seedDefaultsIfEmpty(database);
 
@@ -68,57 +71,29 @@ class PosStore extends ChangeNotifier {
   }
 
   static Future<void> _createSchema(DatabaseExecutor db) async {
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS products (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        category TEXT NOT NULL,
-        price REAL NOT NULL,
-        stock INTEGER NOT NULL,
-        min_stock INTEGER NOT NULL,
-        icon_code_point INTEGER NOT NULL
-      )
-    ''');
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS customers (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        phone TEXT NOT NULL,
-        city TEXT NOT NULL
-      )
-    ''');
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS orders (
-        id TEXT PRIMARY KEY,
-        customer TEXT NOT NULL,
-        delivery_date TEXT NOT NULL,
-        status TEXT NOT NULL,
-        description TEXT NOT NULL,
-        total REAL NOT NULL,
-        advance_payment REAL NOT NULL
-      )
-    ''');
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS sales (
-        id TEXT PRIMARY KEY,
-        created_at TEXT NOT NULL,
-        payment_method TEXT NOT NULL,
-        discount REAL NOT NULL,
-        subtotal REAL NOT NULL,
-        total REAL NOT NULL
-      )
-    ''');
-    await db.execute('''
-      CREATE TABLE IF NOT EXISTS sale_items (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        sale_id TEXT NOT NULL,
-        product_id TEXT NOT NULL,
-        name TEXT NOT NULL,
-        quantity INTEGER NOT NULL,
-        price REAL NOT NULL,
-        FOREIGN KEY (sale_id) REFERENCES sales(id) ON DELETE CASCADE
-      )
-    ''');
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, price REAL NOT NULL, stock INTEGER NOT NULL, min_stock INTEGER NOT NULL, icon_code_point INTEGER NOT NULL)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS customers (id TEXT PRIMARY KEY, name TEXT NOT NULL, phone TEXT NOT NULL, city TEXT NOT NULL)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, customer TEXT NOT NULL, delivery_date TEXT NOT NULL, status TEXT NOT NULL, description TEXT NOT NULL, total REAL NOT NULL, advance_payment REAL NOT NULL)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS sales (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, payment_method TEXT NOT NULL, discount REAL NOT NULL, subtotal REAL NOT NULL, total REAL NOT NULL, customer_name TEXT)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS sale_items (id INTEGER PRIMARY KEY AUTOINCREMENT, sale_id TEXT NOT NULL, product_id TEXT NOT NULL, name TEXT NOT NULL, quantity INTEGER NOT NULL, price REAL NOT NULL, FOREIGN KEY (sale_id) REFERENCES sales(id) ON DELETE CASCADE)',
+    );
+  }
+
+  static Future<void> _ensureSalesCustomerColumn(DatabaseExecutor db) async {
+    final columns = await db.rawQuery('PRAGMA table_info(sales)');
+    final hasCustomer = columns.any((c) => c['name'] == 'customer_name');
+    if (!hasCustomer) {
+      await db.execute('ALTER TABLE sales ADD COLUMN customer_name TEXT');
+    }
   }
 
   static int? _firstIntValue(List<Map<String, Object?>> rows) {
@@ -268,6 +243,7 @@ class PosStore extends ChangeNotifier {
     'discount': s.discount,
     'subtotal': s.subtotal,
     'total': s.total,
+    'customer_name': s.customerName,
   };
   static Map<String, Object?> _saleItemMap(String saleId, CartItem i) => {
     'sale_id': saleId,
@@ -350,6 +326,7 @@ class PosStore extends ChangeNotifier {
             subtotal: (r['subtotal'] as num).toDouble(),
             total: (r['total'] as num).toDouble(),
             items: itemsBySale[r['id'] as String] ?? const [],
+            customerName: r['customer_name'] as String?,
           ),
         )
         .toList();
@@ -455,6 +432,7 @@ class PosStore extends ChangeNotifier {
     required List<CartItem> items,
     required String paymentMethod,
     required double discount,
+    String? customerName,
   }) async {
     await database.transaction((txn) async {
       for (final item in items) {
@@ -484,6 +462,7 @@ class PosStore extends ChangeNotifier {
         subtotal: subtotal,
         total: (subtotal - discount).clamp(0, 9999999),
         items: items.map((e) => e.copyWith()).toList(),
+        customerName: customerName,
       );
       await txn.insert(
         'sales',
@@ -558,15 +537,7 @@ class PosStore extends ChangeNotifier {
         ? ''
         : 'WHERE ${conditions.join(' AND ')}';
     return database.rawQuery(
-      '''
-      SELECT si.name AS name, SUM(si.quantity) AS quantity
-      FROM sale_items si
-      INNER JOIN sales s ON s.id = si.sale_id
-      $whereSql
-      GROUP BY si.name
-      ORDER BY quantity DESC, si.name ASC
-      LIMIT ?
-      ''',
+      'SELECT si.name AS name, SUM(si.quantity) AS quantity FROM sale_items si INNER JOIN sales s ON s.id = si.sale_id $whereSql GROUP BY si.name ORDER BY quantity DESC, si.name ASC LIMIT ?',
       [...args, limit],
     );
   }
@@ -602,78 +573,12 @@ class PosStore extends ChangeNotifier {
     };
   }
 
-  Future<List<Product>> searchProducts(String query) async {
-    final q = '%${query.trim().toLowerCase()}%';
-    final rows = await database.query(
-      'products',
-      where: 'LOWER(name) LIKE ? OR LOWER(category) LIKE ?',
-      whereArgs: [q, q],
-      orderBy: 'name ASC',
-    );
-    return rows
-        .map(
-          (r) => Product(
-            id: r['id'] as String,
-            name: r['name'] as String,
-            category: r['category'] as String,
-            price: (r['price'] as num).toDouble(),
-            stock: r['stock'] as int,
-            minStock: r['min_stock'] as int,
-            iconCodePoint: r['icon_code_point'] as int,
-          ),
-        )
-        .toList();
-  }
-
-  Future<List<Customer>> searchCustomers(String query) async {
-    final q = '%${query.trim().toLowerCase()}%';
-    final rows = await database.query(
-      'customers',
-      where: 'LOWER(name) LIKE ? OR LOWER(city) LIKE ? OR phone LIKE ?',
-      whereArgs: [q, q, q.replaceAll('%', '')],
-      orderBy: 'name ASC',
-    );
-    return rows
-        .map(
-          (r) => Customer(
-            id: r['id'] as String,
-            name: r['name'] as String,
-            phone: r['phone'] as String,
-            city: r['city'] as String,
-          ),
-        )
-        .toList();
-  }
-
-  Future<List<FlowerOrder>> searchOrders(String query) async {
-    final q = '%${query.trim().toLowerCase()}%';
-    final rows = await database.query(
-      'orders',
-      where:
-          'LOWER(customer) LIKE ? OR LOWER(description) LIKE ? OR LOWER(status) LIKE ? OR id LIKE ?',
-      whereArgs: [q, q, q, q.replaceAll('%', '')],
-      orderBy: 'delivery_date DESC',
-    );
-    return rows
-        .map(
-          (r) => FlowerOrder(
-            id: r['id'] as String,
-            customer: r['customer'] as String,
-            deliveryDate: DateTime.parse(r['delivery_date'] as String),
-            status: r['status'] as String,
-            description: r['description'] as String,
-            total: (r['total'] as num).toDouble(),
-            advancePayment: (r['advance_payment'] as num).toDouble(),
-          ),
-        )
-        .toList();
-  }
-
   String buildTicketText({
     required List<CartItem> items,
     required String paymentMethod,
     required double discount,
     DateTime? date,
+    String? customerName,
   }) {
     final when = date ?? DateTime.now();
     final subtotal = items.fold<double>(0, (sum, item) => sum + item.total);
@@ -681,9 +586,9 @@ class PosStore extends ChangeNotifier {
     final lines = <String>[
       'FLORERÍA POS',
       '========================',
-      DateTime.now().toIso8601String() == when.toIso8601String()
-          ? when.toString()
-          : when.toString(),
+      when.toString(),
+      if (customerName != null && customerName.trim().isNotEmpty)
+        'Cliente: $customerName',
       '------------------------',
       ...items.map(
         (item) =>
@@ -704,6 +609,7 @@ class PosStore extends ChangeNotifier {
     required List<CartItem> items,
     required String paymentMethod,
     required double discount,
+    String? customerName,
   }) async {
     final dir = await getApplicationDocumentsDirectory();
     final fileName = 'ticket-${DateTime.now().millisecondsSinceEpoch}.txt';
@@ -714,6 +620,7 @@ class PosStore extends ChangeNotifier {
         items: items,
         paymentMethod: paymentMethod,
         discount: discount,
+        customerName: customerName,
       ),
     );
     return filePath;

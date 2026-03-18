@@ -47,6 +47,7 @@ class Product {
     'minStock': minStock,
     'iconCodePoint': iconCodePoint,
   };
+
   factory Product.fromJson(Map<String, dynamic> json) => Product(
     id: json['id'],
     name: json['name'],
@@ -202,6 +203,7 @@ class CartItem {
     quantity: quantity ?? this.quantity,
     price: price ?? this.price,
   );
+
   Map<String, dynamic> toJson() => {
     'productId': productId,
     'name': name,
@@ -226,6 +228,7 @@ class SaleRecord {
     required this.subtotal,
     required this.total,
     required this.items,
+    this.customerName,
   });
   final String id;
   final DateTime createdAt;
@@ -234,6 +237,7 @@ class SaleRecord {
   final double subtotal;
   final double total;
   final List<CartItem> items;
+  final String? customerName;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -243,7 +247,9 @@ class SaleRecord {
     'subtotal': subtotal,
     'total': total,
     'items': items.map((e) => e.toJson()).toList(),
+    'customerName': customerName,
   };
+
   factory SaleRecord.fromJson(Map<String, dynamic> json) => SaleRecord(
     id: json['id'],
     createdAt: DateTime.parse(json['createdAt']),
@@ -254,11 +260,14 @@ class SaleRecord {
     items: (json['items'] as List)
         .map((item) => CartItem.fromJson(Map<String, dynamic>.from(item)))
         .toList(),
+    customerName: json['customerName'],
   );
 }
 
 class SalesDraft {
   final List<CartItem> items = [];
+  Customer? customer;
+
   void addProduct(Product product, int quantity) {
     final index = items.indexWhere((item) => item.productId == product.id);
     if (index >= 0) {
@@ -281,5 +290,8 @@ class SalesDraft {
     items.removeAt(index);
   }
 
-  void clear() => items.clear();
+  void clear() {
+    items.clear();
+    customer = null;
+  }
 }
