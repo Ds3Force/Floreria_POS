@@ -124,51 +124,51 @@ class _PosHomeShellState extends State<PosHomeShell> {
 
   Widget _dashboard() {
     final currency = NumberFormat.currency(locale: 'es_MX', symbol: r'$');
-    final salesToday = widget.store.sales
-        .where((sale) {
-          final now = DateTime.now();
-          return sale.createdAt.year == now.year &&
-              sale.createdAt.month == now.month &&
-              sale.createdAt.day == now.day;
-        })
-        .fold<double>(0, (sum, sale) => sum + sale.total);
-    final inventoryValue = widget.store.products.fold<double>(
-      0,
-      (sum, p) => sum + p.price * p.stock,
-    );
-    final lowStock = widget.store.products
-        .where((p) => p.stock <= p.minStock)
-        .length;
 
-    return _page(
-      'Dashboard',
-      'Resumen general del negocio',
-      Wrap(
-        spacing: 16,
-        runSpacing: 16,
-        children: [
-          _metric(
-            'Ventas de hoy',
-            currency.format(salesToday),
-            Icons.attach_money_rounded,
+    return FutureBuilder<Map<String, Object?>>(
+      future: widget.store.dashboardStats(),
+      builder: (context, snapshot) {
+        final stats = snapshot.data;
+        final salesToday = (stats?['salesToday'] as num?)?.toDouble() ?? 0;
+        final activeOrders =
+            (stats?['activeOrders'] as int?) ?? widget.store.orders.length;
+        final lowStock =
+            (stats?['lowStock'] as int?) ??
+            widget.store.products.where((p) => p.stock <= p.minStock).length;
+        final inventoryValue =
+            (stats?['inventoryValue'] as num?)?.toDouble() ?? 0;
+
+        return _page(
+          'Dashboard',
+          'Resumen general del negocio',
+          Wrap(
+            spacing: 16,
+            runSpacing: 16,
+            children: [
+              _metric(
+                'Ventas de hoy',
+                currency.format(salesToday),
+                Icons.attach_money_rounded,
+              ),
+              _metric(
+                'Pedidos activos',
+                activeOrders.toString(),
+                Icons.assignment_turned_in_rounded,
+              ),
+              _metric(
+                'Stock bajo',
+                lowStock.toString(),
+                Icons.warning_amber_rounded,
+              ),
+              _metric(
+                'Valor inventario',
+                currency.format(inventoryValue),
+                Icons.payments_outlined,
+              ),
+            ],
           ),
-          _metric(
-            'Pedidos activos',
-            widget.store.orders.length.toString(),
-            Icons.assignment_turned_in_rounded,
-          ),
-          _metric(
-            'Stock bajo',
-            lowStock.toString(),
-            Icons.warning_amber_rounded,
-          ),
-          _metric(
-            'Valor inventario',
-            currency.format(inventoryValue),
-            Icons.payments_outlined,
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -638,118 +638,119 @@ class _PosHomeShellState extends State<PosHomeShell> {
 
   Widget _reports() {
     final currency = NumberFormat.currency(locale: 'es_MX', symbol: r'$');
-    final filteredSales = reportRange == null
-        ? widget.store.sales
-        : widget.store.sales
-              .where(
-                (sale) =>
-                    !sale.createdAt.isBefore(reportRange!.start) &&
-                    !sale.createdAt.isAfter(
-                      reportRange!.end.add(const Duration(days: 1)),
-                    ),
-              )
-              .toList();
-    final totalSales = filteredSales.fold<double>(
-      0,
-      (sum, sale) => sum + sale.total,
-    );
-    final avgTicket = filteredSales.isEmpty
-        ? 0.0
-        : totalSales / filteredSales.length;
-    final top = <String, int>{};
-    for (final sale in filteredSales) {
-      for (final item in sale.items) {
-        top[item.name] = (top[item.name] ?? 0) + item.quantity;
-      }
-    }
-    final topItems = top.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
+    final start = reportRange?.start;
+    final end = reportRange?.end.add(const Duration(days: 1));
 
-    return _page(
-      'Reportes',
-      'Resumen con filtro por fecha',
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return FutureBuilder<List<Object>>(
+      future: Future.wait([
+        widget.store.salesTotalForRange(start: start, end: end),
+        widget.store.salesCountForRange(start: start, end: end),
+        widget.store.topProducts(start: start, end: end),
+      ]),
+      builder: (context, snapshot) {
+        final totalSales = snapshot.hasData
+            ? (snapshot.data![0] as double)
+            : 0.0;
+        final salesCount = snapshot.hasData ? (snapshot.data![1] as int) : 0;
+        final topItems = snapshot.hasData
+            ? (snapshot.data![2] as List<Map<String, Object?>>)
+            : <Map<String, Object?>>[];
+        final avgTicket = salesCount == 0 ? 0.0 : totalSales / salesCount;
+
+        return _page(
+          'Reportes',
+          'Resumen con filtro por fecha',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final picked = await showDateRangePicker(
-                    context: context,
-                    firstDate: DateTime(2024),
-                    lastDate: DateTime.now().add(const Duration(days: 365)),
-                    initialDateRange: reportRange,
-                  );
-                  if (picked != null) setState(() => reportRange = picked);
-                },
-                icon: const Icon(Icons.date_range_outlined),
-                label: Text(
-                  reportRange == null
-                      ? 'Filtrar fechas'
-                      : '${DateFormat('dd/MM').format(reportRange!.start)} - ${DateFormat('dd/MM').format(reportRange!.end)}',
-                ),
-              ),
-              const SizedBox(width: 8),
-              if (reportRange != null)
-                TextButton(
-                  onPressed: () => setState(() => reportRange = null),
-                  child: const Text('Limpiar'),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 16,
-            runSpacing: 16,
-            children: [
-              _metric(
-                'Ventas filtradas',
-                filteredSales.length.toString(),
-                Icons.receipt_long_outlined,
-              ),
-              _metric(
-                'Ingresos totales',
-                currency.format(totalSales),
-                Icons.savings_outlined,
-              ),
-              _metric(
-                'Ticket promedio',
-                currency.format(avgTicket),
-                Icons.point_of_sale_outlined,
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Row(
                 children: [
-                  const Text(
-                    'Productos más vendidos',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final picked = await showDateRangePicker(
+                        context: context,
+                        firstDate: DateTime(2024),
+                        lastDate: DateTime.now().add(const Duration(days: 365)),
+                        initialDateRange: reportRange,
+                      );
+                      if (picked != null) setState(() => reportRange = picked);
+                    },
+                    icon: const Icon(Icons.date_range_outlined),
+                    label: Text(
+                      reportRange == null
+                          ? 'Filtrar fechas'
+                          : '${DateFormat('dd/MM').format(reportRange!.start)} - ${DateFormat('dd/MM').format(reportRange!.end)}',
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  if (topItems.isEmpty)
-                    const Text('Todavía no hay ventas para reportar.')
-                  else
-                    ...topItems
-                        .take(8)
-                        .map(
-                          (e) => ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(e.key),
-                            trailing: Text('${e.value} pzs'),
-                          ),
-                        ),
+                  const SizedBox(width: 8),
+                  if (reportRange != null)
+                    TextButton(
+                      onPressed: () => setState(() => reportRange = null),
+                      child: const Text('Limpiar'),
+                    ),
                 ],
               ),
-            ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 16,
+                runSpacing: 16,
+                children: [
+                  _metric(
+                    'Ventas filtradas',
+                    salesCount.toString(),
+                    Icons.receipt_long_outlined,
+                  ),
+                  _metric(
+                    'Ingresos totales',
+                    currency.format(totalSales),
+                    Icons.savings_outlined,
+                  ),
+                  _metric(
+                    'Ticket promedio',
+                    currency.format(avgTicket),
+                    Icons.point_of_sale_outlined,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Productos más vendidos',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (topItems.isEmpty)
+                        const Text('Todavía no hay ventas para reportar.')
+                      else
+                        ...topItems
+                            .take(8)
+                            .map(
+                              (e) => ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(
+                                  (e['name'] as String?) ?? 'Sin nombre',
+                                ),
+                                trailing: Text(
+                                  '${((e['quantity'] as num?)?.toInt() ?? 0)} pzs',
+                                ),
+                              ),
+                            ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 

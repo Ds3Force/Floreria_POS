@@ -497,6 +497,110 @@ class PosStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<double> salesTotalForRange({DateTime? start, DateTime? end}) async {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (start != null) {
+      where.add('created_at >= ?');
+      args.add(start.toIso8601String());
+    }
+    if (end != null) {
+      where.add('created_at <= ?');
+      args.add(end.toIso8601String());
+    }
+    final rows = await database.query(
+      'sales',
+      columns: ['SUM(total) AS total_sum'],
+      where: where.isEmpty ? null : where.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+    );
+    final value = rows.first['total_sum'];
+    return (value as num?)?.toDouble() ?? 0;
+  }
+
+  Future<int> salesCountForRange({DateTime? start, DateTime? end}) async {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (start != null) {
+      where.add('created_at >= ?');
+      args.add(start.toIso8601String());
+    }
+    if (end != null) {
+      where.add('created_at <= ?');
+      args.add(end.toIso8601String());
+    }
+    final rows = await database.query(
+      'sales',
+      columns: ['COUNT(*) AS sales_count'],
+      where: where.isEmpty ? null : where.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+    );
+    return _firstIntValue(rows) ?? 0;
+  }
+
+  Future<List<Map<String, Object?>>> topProducts({
+    int limit = 8,
+    DateTime? start,
+    DateTime? end,
+  }) async {
+    final conditions = <String>[];
+    final args = <Object?>[];
+    if (start != null) {
+      conditions.add('s.created_at >= ?');
+      args.add(start.toIso8601String());
+    }
+    if (end != null) {
+      conditions.add('s.created_at <= ?');
+      args.add(end.toIso8601String());
+    }
+    final whereSql = conditions.isEmpty
+        ? ''
+        : 'WHERE ${conditions.join(' AND ')}';
+    return database.rawQuery(
+      '''
+      SELECT si.name AS name, SUM(si.quantity) AS quantity
+      FROM sale_items si
+      INNER JOIN sales s ON s.id = si.sale_id
+      $whereSql
+      GROUP BY si.name
+      ORDER BY quantity DESC, si.name ASC
+      LIMIT ?
+      ''',
+      [...args, limit],
+    );
+  }
+
+  Future<Map<String, Object?>> dashboardStats() async {
+    final now = DateTime.now();
+    final startOfDay = DateTime(now.year, now.month, now.day);
+    final endOfDay = startOfDay.add(const Duration(days: 1));
+    final salesToday = await salesTotalForRange(
+      start: startOfDay,
+      end: endOfDay,
+    );
+    final salesTodayCount = await salesCountForRange(
+      start: startOfDay,
+      end: endOfDay,
+    );
+    final inventoryRows = await database.rawQuery(
+      'SELECT SUM(price * stock) AS inventory_value FROM products',
+    );
+    final lowStockRows = await database.rawQuery(
+      'SELECT COUNT(*) AS low_stock FROM products WHERE stock <= min_stock',
+    );
+    final activeOrdersRows = await database.rawQuery(
+      "SELECT COUNT(*) AS active_orders FROM orders WHERE status != 'Entregado'",
+    );
+    return {
+      'salesToday': salesToday,
+      'salesTodayCount': salesTodayCount,
+      'inventoryValue':
+          (inventoryRows.first['inventory_value'] as num?)?.toDouble() ?? 0,
+      'lowStock': _firstIntValue(lowStockRows) ?? 0,
+      'activeOrders': _firstIntValue(activeOrdersRows) ?? 0,
+    };
+  }
+
   Future<void> close() async {
     await database.close();
   }
