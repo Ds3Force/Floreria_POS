@@ -50,16 +50,19 @@ class PosStore extends ChangeNotifier {
     required this.products,
     required this.customers,
     required this.orders,
+    required this.sales,
   });
 
   static const _productsKey = 'products';
   static const _customersKey = 'customers';
   static const _ordersKey = 'orders';
+  static const _salesKey = 'sales';
 
   final SharedPreferences prefs;
   final List<Product> products;
   final List<Customer> customers;
   final List<FlowerOrder> orders;
+  final List<SaleRecord> sales;
 
   static Future<PosStore> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -78,12 +81,18 @@ class PosStore extends ChangeNotifier {
       FlowerOrder.fromJson,
       FlowerOrder.demo,
     );
+    final sales = _decodeList(
+      prefs.getString(_salesKey),
+      SaleRecord.fromJson,
+      <SaleRecord>[],
+    );
 
     return PosStore(
       prefs: prefs,
       products: products,
       customers: customers,
       orders: orders,
+      sales: sales,
     );
   }
 
@@ -112,10 +121,28 @@ class PosStore extends ChangeNotifier {
       _ordersKey,
       jsonEncode(orders.map((e) => e.toJson()).toList()),
     );
+    await prefs.setString(
+      _salesKey,
+      jsonEncode(sales.map((e) => e.toJson()).toList()),
+    );
   }
 
   Future<void> addProduct(Product product) async {
     products.insert(0, product);
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> updateProduct(Product product) async {
+    final index = products.indexWhere((item) => item.id == product.id);
+    if (index < 0) return;
+    products[index] = product;
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> deleteProduct(String id) async {
+    products.removeWhere((item) => item.id == id);
     await _persist();
     notifyListeners();
   }
@@ -126,8 +153,36 @@ class PosStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> updateCustomer(Customer customer) async {
+    final index = customers.indexWhere((item) => item.id == customer.id);
+    if (index < 0) return;
+    customers[index] = customer;
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> deleteCustomer(String id) async {
+    customers.removeWhere((item) => item.id == id);
+    await _persist();
+    notifyListeners();
+  }
+
   Future<void> addOrder(FlowerOrder order) async {
     orders.insert(0, order);
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> updateOrder(FlowerOrder order) async {
+    final index = orders.indexWhere((item) => item.id == order.id);
+    if (index < 0) return;
+    orders[index] = order;
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> deleteOrder(String id) async {
+    orders.removeWhere((item) => item.id == id);
     await _persist();
     notifyListeners();
   }
@@ -146,6 +201,21 @@ class PosStore extends ChangeNotifier {
         );
       }
     }
+
+    final subtotal = items.fold<double>(0, (sum, item) => sum + item.total);
+    sales.insert(
+      0,
+      SaleRecord(
+        id: 'SALE-${DateTime.now().millisecondsSinceEpoch}',
+        createdAt: DateTime.now(),
+        paymentMethod: paymentMethod,
+        discount: discount,
+        subtotal: subtotal,
+        total: (subtotal - discount).clamp(0, 9999999),
+        items: items.map((e) => e.copyWith()).toList(),
+      ),
+    );
+
     await _persist();
     notifyListeners();
   }
@@ -275,10 +345,14 @@ class DashboardPage extends StatelessWidget {
       0,
       (sum, p) => sum + (p.price * p.stock),
     );
-    final orderRevenue = store.orders.fold<double>(
-      0,
-      (sum, o) => sum + o.total,
-    );
+    final salesToday = store.sales
+        .where((sale) {
+          final now = DateTime.now();
+          return sale.createdAt.year == now.year &&
+              sale.createdAt.month == now.month &&
+              sale.createdAt.day == now.day;
+        })
+        .fold<double>(0, (sum, sale) => sum + sale.total);
 
     return SingleChildScrollView(
       child: Column(
@@ -295,9 +369,9 @@ class DashboardPage extends StatelessWidget {
             runSpacing: 16,
             children: [
               MetricCard(
-                title: 'Productos activos',
-                value: store.products.length.toString(),
-                icon: Icons.local_florist_rounded,
+                title: 'Ventas de hoy',
+                value: currency.format(salesToday),
+                icon: Icons.attach_money_rounded,
                 color: const Color(0xFFE7F5EA),
               ),
               MetricCard(
@@ -333,35 +407,30 @@ class DashboardPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Pedidos recientes',
+                          'Ventas recientes',
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         const SizedBox(height: 12),
-                        if (store.orders.isEmpty)
-                          const Text(
-                            'Todavía no hay pedidos. Está muy tranquilo... sospechosamente tranquilo.',
-                          )
+                        if (store.sales.isEmpty)
+                          const Text('Todavía no hay ventas registradas.')
                         else
-                          ...store.orders
+                          ...store.sales
                               .take(5)
                               .map(
-                                (order) => ListTile(
+                                (sale) => ListTile(
                                   contentPadding: EdgeInsets.zero,
-                                  title: Text(order.customer),
+                                  title: Text(
+                                    '${sale.items.length} productos • ${sale.paymentMethod}',
+                                  ),
                                   subtitle: Text(
-                                    '${order.description} • ${DateFormat('dd/MM HH:mm').format(order.deliveryDate)}',
+                                    DateFormat(
+                                      'dd/MM/yyyy HH:mm',
+                                    ).format(sale.createdAt),
                                   ),
-                                  trailing: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      Chip(label: Text(order.status)),
-                                      Text(currency.format(order.total)),
-                                    ],
-                                  ),
+                                  trailing: Text(currency.format(sale.total)),
                                 ),
                               ),
                       ],
@@ -390,14 +459,14 @@ class DashboardPage extends StatelessWidget {
                           value: store.customers.length.toString(),
                         ),
                         _SummaryRow(
-                          label: 'Ingresos por pedidos',
-                          value: currency.format(orderRevenue),
+                          label: 'Ventas registradas',
+                          value: store.sales.length.toString(),
                         ),
                         _SummaryRow(
                           label: 'Producto más escaso',
-                          value: _lowestStockLabel(store.products),
+                          value: _lowestStockLabel([...store.products]),
                         ),
-                        _SummaryRow(
+                        const _SummaryRow(
                           label: 'Persistencia',
                           value: 'Local en este dispositivo',
                         ),
@@ -442,7 +511,7 @@ class _ProductsPageState extends State<ProductsPage> {
 
     return _SectionScaffold(
       title: 'Productos',
-      subtitle: 'CRUD básico con guardado local',
+      subtitle: 'CRUD completo con guardado local',
       actionLabel: 'Agregar producto',
       onAction: () => showDialog(
         context: context,
@@ -475,9 +544,36 @@ class _ProductsPageState extends State<ProductsPage> {
                   subtitle: Text(
                     '${product.category} • Stock: ${product.stock} • Mínimo: ${product.minStock}',
                   ),
-                  trailing: Text(
-                    currency.format(product.price),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  trailing: Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        currency.format(product.price),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      IconButton(
+                        tooltip: 'Editar',
+                        onPressed: () => showDialog(
+                          context: context,
+                          builder: (_) => ProductDialog(
+                            initial: product,
+                            onSave: widget.store.updateProduct,
+                          ),
+                        ),
+                        icon: const Icon(Icons.edit_outlined),
+                      ),
+                      IconButton(
+                        tooltip: 'Eliminar',
+                        onPressed: () => _confirmDelete(
+                          context,
+                          'producto',
+                          product.name,
+                          () => widget.store.deleteProduct(product.id),
+                        ),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -516,7 +612,7 @@ class _SalesPageState extends State<SalesPage> {
 
     return _SectionScaffold(
       title: 'Punto de venta',
-      subtitle: 'Venta real con descuento de inventario',
+      subtitle: 'Venta real con descuento de inventario e historial',
       actionLabel: 'Cobrar',
       onAction: widget.draft.items.isEmpty
           ? null
@@ -541,59 +637,105 @@ class _SalesPageState extends State<SalesPage> {
           final vertical = constraints.maxWidth < 1100;
           final saleBuilder = [
             Expanded(
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Agregar al carrito',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
+              child: Column(
+                children: [
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Agregar al carrito',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          DropdownButtonFormField<Product>(
+                            initialValue: selectedProduct,
+                            items: widget.store.products
+                                .map(
+                                  (product) => DropdownMenuItem(
+                                    value: product,
+                                    child: Text(
+                                      '${product.name} • ${currency.format(product.price)} • Stock ${product.stock}',
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (value) =>
+                                setState(() => selectedProduct = value),
+                            decoration: _inputDecoration('Producto'),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: quantityController,
+                            keyboardType: TextInputType.number,
+                            decoration: _inputDecoration('Cantidad'),
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: selectedProduct == null
+                                ? null
+                                : () {
+                                    final qty =
+                                        int.tryParse(quantityController.text) ??
+                                        1;
+                                    if (qty <= 0) return;
+                                    widget.draft.addProduct(
+                                      selectedProduct!,
+                                      qty,
+                                    );
+                                    setState(() {});
+                                  },
+                            icon: const Icon(Icons.add_shopping_cart),
+                            label: const Text('Agregar al carrito'),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 16),
-                      DropdownButtonFormField<Product>(
-                        initialValue: selectedProduct,
-                        items: widget.store.products
-                            .map(
-                              (product) => DropdownMenuItem(
-                                value: product,
-                                child: Text(
-                                  '${product.name} • ${currency.format(product.price)} • Stock ${product.stock}',
-                                ),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (value) =>
-                            setState(() => selectedProduct = value),
-                        decoration: _inputDecoration('Producto'),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: quantityController,
-                        keyboardType: TextInputType.number,
-                        decoration: _inputDecoration('Cantidad'),
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: selectedProduct == null
-                            ? null
-                            : () {
-                                final qty =
-                                    int.tryParse(quantityController.text) ?? 1;
-                                if (qty <= 0) return;
-                                widget.draft.addProduct(selectedProduct!, qty);
-                                setState(() {});
-                              },
-                        icon: const Icon(Icons.add_shopping_cart),
-                        label: const Text('Agregar al carrito'),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 16),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Historial de ventas',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          if (widget.store.sales.isEmpty)
+                            const Text('Sin ventas todavía.')
+                          else
+                            ...widget.store.sales
+                                .take(5)
+                                .map(
+                                  (sale) => ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(
+                                      '${sale.items.length} artículos • ${sale.paymentMethod}',
+                                    ),
+                                    subtitle: Text(
+                                      DateFormat(
+                                        'dd/MM/yyyy HH:mm',
+                                      ).format(sale.createdAt),
+                                    ),
+                                    trailing: Text(currency.format(sale.total)),
+                                  ),
+                                ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             SizedBox(width: vertical ? 0 : 16, height: vertical ? 16 : 0),
@@ -618,15 +760,21 @@ class _SalesPageState extends State<SalesPage> {
                           'Tu carrito está vacío. Muy zen, pero no factura.',
                         )
                       else
-                        ...widget.draft.items.map(
-                          (item) => ListTile(
+                        ...widget.draft.items.asMap().entries.map(
+                          (entry) => ListTile(
                             dense: true,
                             contentPadding: EdgeInsets.zero,
-                            title: Text(item.name),
+                            title: Text(entry.value.name),
                             subtitle: Text(
-                              '${item.quantity} x ${currency.format(item.price)}',
+                              '${entry.value.quantity} x ${currency.format(entry.value.price)}',
                             ),
-                            trailing: Text(currency.format(item.total)),
+                            trailing: IconButton(
+                              onPressed: () {
+                                widget.draft.removeAt(entry.key);
+                                setState(() {});
+                              },
+                              icon: const Icon(Icons.close),
+                            ),
                           ),
                         ),
                       const SizedBox(height: 12),
@@ -692,11 +840,15 @@ class OrdersPage extends StatelessWidget {
       title: 'Pedidos',
       subtitle: 'Pedidos persistentes con anticipo y fecha de entrega',
       actionLabel: 'Nuevo pedido',
-      onAction: () => showDialog(
-        context: context,
-        builder: (_) =>
-            OrderDialog(customers: store.customers, onSave: store.addOrder),
-      ),
+      onAction: store.customers.isEmpty
+          ? null
+          : () => showDialog(
+              context: context,
+              builder: (_) => OrderDialog(
+                customers: store.customers,
+                onSave: store.addOrder,
+              ),
+            ),
       child: Card(
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -745,6 +897,31 @@ class OrdersPage extends StatelessWidget {
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w700,
                                     ),
+                                  ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        onPressed: () => showDialog(
+                                          context: context,
+                                          builder: (_) => OrderDialog(
+                                            customers: store.customers,
+                                            initial: order,
+                                            onSave: store.updateOrder,
+                                          ),
+                                        ),
+                                        icon: const Icon(Icons.edit_outlined),
+                                      ),
+                                      IconButton(
+                                        onPressed: () => _confirmDelete(
+                                          context,
+                                          'pedido',
+                                          order.id,
+                                          () => store.deleteOrder(order.id),
+                                        ),
+                                        icon: const Icon(Icons.delete_outline),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
@@ -809,6 +986,30 @@ class _CustomersPageState extends State<CustomersPage> {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text('${customer.phone} • ${customer.city}'),
+                  trailing: Wrap(
+                    spacing: 4,
+                    children: [
+                      IconButton(
+                        onPressed: () => showDialog(
+                          context: context,
+                          builder: (_) => CustomerDialog(
+                            initial: customer,
+                            onSave: widget.store.updateCustomer,
+                          ),
+                        ),
+                        icon: const Icon(Icons.edit_outlined),
+                      ),
+                      IconButton(
+                        onPressed: () => _confirmDelete(
+                          context,
+                          'cliente',
+                          customer.name,
+                          () => widget.store.deleteCustomer(customer.id),
+                        ),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -944,7 +1145,7 @@ class _Sidebar extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Text('Ahora sí guarda datos'),
+                    Text('Ahora sí guarda datos y deja editar'),
                   ],
                 ),
               ),
@@ -1010,7 +1211,7 @@ class _Sidebar extends StatelessWidget {
                 ),
                 SizedBox(height: 6),
                 Text(
-                  'Ya puedes registrar productos, clientes y pedidos sin que se evaporen al cerrar.',
+                  'Ya puedes registrar, editar y borrar datos sin que se evaporen al cerrar.',
                 ),
               ],
             ),
@@ -1204,8 +1405,43 @@ InputDecoration _inputDecoration(String label) => InputDecoration(
   ),
 );
 
+Future<void> _confirmDelete(
+  BuildContext context,
+  String type,
+  String name,
+  Future<void> Function() onConfirm,
+) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (_) => AlertDialog(
+      title: const Text('Confirmar eliminación'),
+      content: Text('¿Eliminar $type "$name"?'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Eliminar'),
+        ),
+      ],
+    ),
+  );
+
+  if (confirmed == true) {
+    await onConfirm();
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('$type eliminado.')));
+    }
+  }
+}
+
 class ProductDialog extends StatefulWidget {
-  const ProductDialog({super.key, required this.onSave});
+  const ProductDialog({super.key, this.initial, required this.onSave});
+  final Product? initial;
   final Future<void> Function(Product product) onSave;
 
   @override
@@ -1213,16 +1449,29 @@ class ProductDialog extends StatefulWidget {
 }
 
 class _ProductDialogState extends State<ProductDialog> {
-  final name = TextEditingController();
-  final category = TextEditingController();
-  final price = TextEditingController();
-  final stock = TextEditingController();
-  final minStock = TextEditingController(text: '5');
+  late final TextEditingController name;
+  late final TextEditingController category;
+  late final TextEditingController price;
+  late final TextEditingController stock;
+  late final TextEditingController minStock;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    name = TextEditingController(text: initial?.name ?? '');
+    category = TextEditingController(text: initial?.category ?? '');
+    price = TextEditingController(text: initial?.price.toString() ?? '');
+    stock = TextEditingController(text: initial?.stock.toString() ?? '');
+    minStock = TextEditingController(text: initial?.minStock.toString() ?? '5');
+  }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Nuevo producto'),
+      title: Text(
+        widget.initial == null ? 'Nuevo producto' : 'Editar producto',
+      ),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -1266,13 +1515,17 @@ class _ProductDialogState extends State<ProductDialog> {
           onPressed: () async {
             await widget.onSave(
               Product(
-                id: 'PROD-${DateTime.now().millisecondsSinceEpoch}',
+                id:
+                    widget.initial?.id ??
+                    'PROD-${DateTime.now().millisecondsSinceEpoch}',
                 name: name.text,
                 category: category.text,
                 price: double.tryParse(price.text) ?? 0,
                 stock: int.tryParse(stock.text) ?? 0,
                 minStock: int.tryParse(minStock.text) ?? 5,
-                iconCodePoint: Icons.local_florist.codePoint,
+                iconCodePoint:
+                    widget.initial?.iconCodePoint ??
+                    Icons.local_florist.codePoint,
               ),
             );
             if (context.mounted) Navigator.pop(context);
@@ -1285,7 +1538,8 @@ class _ProductDialogState extends State<ProductDialog> {
 }
 
 class CustomerDialog extends StatefulWidget {
-  const CustomerDialog({super.key, required this.onSave});
+  const CustomerDialog({super.key, this.initial, required this.onSave});
+  final Customer? initial;
   final Future<void> Function(Customer customer) onSave;
 
   @override
@@ -1293,14 +1547,23 @@ class CustomerDialog extends StatefulWidget {
 }
 
 class _CustomerDialogState extends State<CustomerDialog> {
-  final name = TextEditingController();
-  final phone = TextEditingController();
-  final city = TextEditingController();
+  late final TextEditingController name;
+  late final TextEditingController phone;
+  late final TextEditingController city;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    name = TextEditingController(text: initial?.name ?? '');
+    phone = TextEditingController(text: initial?.phone ?? '');
+    city = TextEditingController(text: initial?.city ?? '');
+  }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Nuevo cliente'),
+      title: Text(widget.initial == null ? 'Nuevo cliente' : 'Editar cliente'),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -1326,7 +1589,9 @@ class _CustomerDialogState extends State<CustomerDialog> {
           onPressed: () async {
             await widget.onSave(
               Customer(
-                id: 'CLI-${DateTime.now().millisecondsSinceEpoch}',
+                id:
+                    widget.initial?.id ??
+                    'CLI-${DateTime.now().millisecondsSinceEpoch}',
                 name: name.text,
                 phone: phone.text,
                 city: city.text,
@@ -1342,8 +1607,14 @@ class _CustomerDialogState extends State<CustomerDialog> {
 }
 
 class OrderDialog extends StatefulWidget {
-  const OrderDialog({super.key, required this.customers, required this.onSave});
+  const OrderDialog({
+    super.key,
+    required this.customers,
+    this.initial,
+    required this.onSave,
+  });
   final List<Customer> customers;
+  final FlowerOrder? initial;
   final Future<void> Function(FlowerOrder order) onSave;
 
   @override
@@ -1352,22 +1623,34 @@ class OrderDialog extends StatefulWidget {
 
 class _OrderDialogState extends State<OrderDialog> {
   Customer? customer;
-  final description = TextEditingController();
-  final total = TextEditingController();
-  final advance = TextEditingController();
-  DateTime delivery = DateTime.now().add(const Duration(hours: 4));
-  String status = 'Confirmado';
+  late final TextEditingController description;
+  late final TextEditingController total;
+  late final TextEditingController advance;
+  late DateTime delivery;
+  late String status;
 
   @override
   void initState() {
     super.initState();
-    if (widget.customers.isNotEmpty) customer = widget.customers.first;
+    final initial = widget.initial;
+    customer = widget.customers.firstWhere(
+      (c) => c.name == initial?.customer,
+      orElse: () => widget.customers.first,
+    );
+    description = TextEditingController(text: initial?.description ?? '');
+    total = TextEditingController(text: initial?.total.toString() ?? '');
+    advance = TextEditingController(
+      text: initial?.advancePayment.toString() ?? '',
+    );
+    delivery =
+        initial?.deliveryDate ?? DateTime.now().add(const Duration(hours: 4));
+    status = initial?.status ?? 'Confirmado';
   }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Nuevo pedido'),
+      title: Text(widget.initial == null ? 'Nuevo pedido' : 'Editar pedido'),
       content: SizedBox(
         width: 460,
         child: Column(
@@ -1424,7 +1707,7 @@ class _OrderDialogState extends State<OrderDialog> {
                 onPressed: () async {
                   final date = await showDatePicker(
                     context: context,
-                    firstDate: DateTime.now(),
+                    firstDate: DateTime.now().subtract(const Duration(days: 1)),
                     lastDate: DateTime.now().add(const Duration(days: 365)),
                     initialDate: delivery,
                   );
@@ -1461,7 +1744,9 @@ class _OrderDialogState extends State<OrderDialog> {
               : () async {
                   await widget.onSave(
                     FlowerOrder(
-                      id: 'PED-${DateTime.now().millisecondsSinceEpoch}',
+                      id:
+                          widget.initial?.id ??
+                          'PED-${DateTime.now().millisecondsSinceEpoch}',
                       customer: customer!.name,
                       deliveryDate: delivery,
                       status: status,
@@ -1497,6 +1782,11 @@ class SalesDraft {
         ),
       );
     }
+  }
+
+  void removeAt(int index) {
+    if (index < 0 || index >= items.length) return;
+    items.removeAt(index);
   }
 
   void clear() => items.clear();
@@ -1549,6 +1839,7 @@ class Product {
     'minStock': minStock,
     'iconCodePoint': iconCodePoint,
   };
+
   factory Product.fromJson(Map<String, dynamic> json) => Product(
     id: json['id'],
     name: json['name'],
@@ -1608,6 +1899,7 @@ class Customer {
     'phone': phone,
     'city': city,
   };
+
   factory Customer.fromJson(Map<String, dynamic> json) => Customer(
     id: json['id'],
     name: json['name'],
@@ -1658,6 +1950,7 @@ class FlowerOrder {
     'total': total,
     'advancePayment': advancePayment,
   };
+
   factory FlowerOrder.fromJson(Map<String, dynamic> json) => FlowerOrder(
     id: json['id'],
     customer: json['customer'],
@@ -1704,5 +1997,62 @@ class CartItem {
     quantity: quantity ?? this.quantity,
     price: price ?? this.price,
   );
+
+  Map<String, dynamic> toJson() => {
+    'productId': productId,
+    'name': name,
+    'quantity': quantity,
+    'price': price,
+  };
+
+  factory CartItem.fromJson(Map<String, dynamic> json) => CartItem(
+    productId: json['productId'],
+    name: json['name'],
+    quantity: json['quantity'],
+    price: (json['price'] as num).toDouble(),
+  );
+
   double get total => quantity * price;
+}
+
+class SaleRecord {
+  const SaleRecord({
+    required this.id,
+    required this.createdAt,
+    required this.paymentMethod,
+    required this.discount,
+    required this.subtotal,
+    required this.total,
+    required this.items,
+  });
+
+  final String id;
+  final DateTime createdAt;
+  final String paymentMethod;
+  final double discount;
+  final double subtotal;
+  final double total;
+  final List<CartItem> items;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'createdAt': createdAt.toIso8601String(),
+    'paymentMethod': paymentMethod,
+    'discount': discount,
+    'subtotal': subtotal,
+    'total': total,
+    'items': items.map((e) => e.toJson()).toList(),
+  };
+
+  factory SaleRecord.fromJson(Map<String, dynamic> json) => SaleRecord(
+    id: json['id'],
+    createdAt: DateTime.parse(json['createdAt']),
+    paymentMethod: json['paymentMethod'],
+    discount: (json['discount'] as num).toDouble(),
+    subtotal: (json['subtotal'] as num).toDouble(),
+    total: (json['total'] as num).toDouble(),
+    items: (json['items'] as List)
+        .map((item) => CartItem.fromJson(Map<String, dynamic>.from(item)))
+        .toList(),
+  );
 }
