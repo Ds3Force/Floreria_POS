@@ -16,6 +16,9 @@ class _PosHomeShellState extends State<PosHomeShell> {
   int selectedIndex = 0;
   late final SalesDraft draft;
   Product? selectedProduct;
+  String productQuery = '';
+  String customerQuery = '';
+  String orderQuery = '';
   final quantityController = TextEditingController(text: '1');
   final discountController = TextEditingController(text: '0');
   String paymentMethod = 'Tarjeta';
@@ -174,6 +177,17 @@ class _PosHomeShellState extends State<PosHomeShell> {
 
   Widget _products() {
     final currency = NumberFormat.currency(locale: 'es_MX', symbol: r'$');
+    final filtered = productQuery.trim().isEmpty
+        ? widget.store.products
+        : widget.store.products
+              .where(
+                (p) =>
+                    p.name.toLowerCase().contains(productQuery.toLowerCase()) ||
+                    p.category.toLowerCase().contains(
+                      productQuery.toLowerCase(),
+                    ),
+              )
+              .toList();
     return _page(
       'Productos',
       'CRUD completo con validación básica',
@@ -182,6 +196,11 @@ class _PosHomeShellState extends State<PosHomeShell> {
           padding: const EdgeInsets.all(18),
           child: Column(
             children: [
+              TextField(
+                onChanged: (value) => setState(() => productQuery = value),
+                decoration: _input('Buscar producto o categoría'),
+              ),
+              const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton.icon(
@@ -191,7 +210,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                 ),
               ),
               const SizedBox(height: 12),
-              ...widget.store.products.map(
+              ...filtered.map(
                 (product) => ListTile(
                   leading: CircleAvatar(
                     backgroundColor: const Color(0xFFF0E8E3),
@@ -439,6 +458,38 @@ class _PosHomeShellState extends State<PosHomeShell> {
                       decoration: _input('Pago'),
                     ),
                     const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: draft.items.isEmpty
+                                ? null
+                                : () async {
+                                    final path = await widget.store
+                                        .exportTicketToFile(
+                                          items: draft.items,
+                                          paymentMethod: paymentMethod,
+                                          discount: discount,
+                                        );
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Ticket exportado: $path',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
+                            icon: const Icon(Icons.download_outlined),
+                            label: const Text('Exportar ticket'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
                     FilledButton.icon(
                       onPressed: draft.items.isEmpty
                           ? null
@@ -473,6 +524,21 @@ class _PosHomeShellState extends State<PosHomeShell> {
 
   Widget _orders() {
     final currency = NumberFormat.currency(locale: 'es_MX', symbol: r'$');
+    final filtered = orderQuery.trim().isEmpty
+        ? widget.store.orders
+        : widget.store.orders
+              .where(
+                (o) =>
+                    o.id.toLowerCase().contains(orderQuery.toLowerCase()) ||
+                    o.customer.toLowerCase().contains(
+                      orderQuery.toLowerCase(),
+                    ) ||
+                    o.description.toLowerCase().contains(
+                      orderQuery.toLowerCase(),
+                    ) ||
+                    o.status.toLowerCase().contains(orderQuery.toLowerCase()),
+              )
+              .toList();
     return _page(
       'Pedidos',
       'Gestión de entregas',
@@ -481,6 +547,11 @@ class _PosHomeShellState extends State<PosHomeShell> {
           padding: const EdgeInsets.all(18),
           child: Column(
             children: [
+              TextField(
+                onChanged: (value) => setState(() => orderQuery = value),
+                decoration: _input('Buscar pedido, cliente o estado'),
+              ),
+              const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton.icon(
@@ -492,7 +563,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                 ),
               ),
               const SizedBox(height: 12),
-              ...widget.store.orders.map(
+              ...filtered.map(
                 (order) => ListTile(
                   title: Text('${order.id} • ${order.customer}'),
                   subtitle: Text(
@@ -523,6 +594,20 @@ class _PosHomeShellState extends State<PosHomeShell> {
   }
 
   Widget _customers() {
+    final filtered = customerQuery.trim().isEmpty
+        ? widget.store.customers
+        : widget.store.customers
+              .where(
+                (c) =>
+                    c.name.toLowerCase().contains(
+                      customerQuery.toLowerCase(),
+                    ) ||
+                    c.city.toLowerCase().contains(
+                      customerQuery.toLowerCase(),
+                    ) ||
+                    c.phone.contains(customerQuery),
+              )
+              .toList();
     return _page(
       'Clientes',
       'Directorio editable',
@@ -531,6 +616,11 @@ class _PosHomeShellState extends State<PosHomeShell> {
           padding: const EdgeInsets.all(18),
           child: Column(
             children: [
+              TextField(
+                onChanged: (value) => setState(() => orderQuery = value),
+                decoration: _input('Buscar pedido, cliente o estado'),
+              ),
+              const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton.icon(
@@ -540,7 +630,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                 ),
               ),
               const SizedBox(height: 12),
-              ...widget.store.customers.map(
+              ...filtered.map(
                 (customer) => ListTile(
                   leading: CircleAvatar(
                     backgroundColor: const Color(0xFFE7F0EA),

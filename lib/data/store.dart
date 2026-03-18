@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -599,6 +600,123 @@ class PosStore extends ChangeNotifier {
       'lowStock': _firstIntValue(lowStockRows) ?? 0,
       'activeOrders': _firstIntValue(activeOrdersRows) ?? 0,
     };
+  }
+
+  Future<List<Product>> searchProducts(String query) async {
+    final q = '%${query.trim().toLowerCase()}%';
+    final rows = await database.query(
+      'products',
+      where: 'LOWER(name) LIKE ? OR LOWER(category) LIKE ?',
+      whereArgs: [q, q],
+      orderBy: 'name ASC',
+    );
+    return rows
+        .map(
+          (r) => Product(
+            id: r['id'] as String,
+            name: r['name'] as String,
+            category: r['category'] as String,
+            price: (r['price'] as num).toDouble(),
+            stock: r['stock'] as int,
+            minStock: r['min_stock'] as int,
+            iconCodePoint: r['icon_code_point'] as int,
+          ),
+        )
+        .toList();
+  }
+
+  Future<List<Customer>> searchCustomers(String query) async {
+    final q = '%${query.trim().toLowerCase()}%';
+    final rows = await database.query(
+      'customers',
+      where: 'LOWER(name) LIKE ? OR LOWER(city) LIKE ? OR phone LIKE ?',
+      whereArgs: [q, q, q.replaceAll('%', '')],
+      orderBy: 'name ASC',
+    );
+    return rows
+        .map(
+          (r) => Customer(
+            id: r['id'] as String,
+            name: r['name'] as String,
+            phone: r['phone'] as String,
+            city: r['city'] as String,
+          ),
+        )
+        .toList();
+  }
+
+  Future<List<FlowerOrder>> searchOrders(String query) async {
+    final q = '%${query.trim().toLowerCase()}%';
+    final rows = await database.query(
+      'orders',
+      where:
+          'LOWER(customer) LIKE ? OR LOWER(description) LIKE ? OR LOWER(status) LIKE ? OR id LIKE ?',
+      whereArgs: [q, q, q, q.replaceAll('%', '')],
+      orderBy: 'delivery_date DESC',
+    );
+    return rows
+        .map(
+          (r) => FlowerOrder(
+            id: r['id'] as String,
+            customer: r['customer'] as String,
+            deliveryDate: DateTime.parse(r['delivery_date'] as String),
+            status: r['status'] as String,
+            description: r['description'] as String,
+            total: (r['total'] as num).toDouble(),
+            advancePayment: (r['advance_payment'] as num).toDouble(),
+          ),
+        )
+        .toList();
+  }
+
+  String buildTicketText({
+    required List<CartItem> items,
+    required String paymentMethod,
+    required double discount,
+    DateTime? date,
+  }) {
+    final when = date ?? DateTime.now();
+    final subtotal = items.fold<double>(0, (sum, item) => sum + item.total);
+    final total = (subtotal - discount).clamp(0, 9999999);
+    final lines = <String>[
+      'FLORERÍA POS',
+      '========================',
+      DateTime.now().toIso8601String() == when.toIso8601String()
+          ? when.toString()
+          : when.toString(),
+      '------------------------',
+      ...items.map(
+        (item) =>
+            '${item.name} x${item.quantity}  ${item.total.toStringAsFixed(2)}',
+      ),
+      '------------------------',
+      'Subtotal: ${subtotal.toStringAsFixed(2)}',
+      'Descuento: ${discount.toStringAsFixed(2)}',
+      'Total: ${total.toStringAsFixed(2)}',
+      'Pago: $paymentMethod',
+      '========================',
+      'Gracias por tu compra',
+    ];
+    return lines.join('\n');
+  }
+
+  Future<String> exportTicketToFile({
+    required List<CartItem> items,
+    required String paymentMethod,
+    required double discount,
+  }) async {
+    final dir = await getApplicationDocumentsDirectory();
+    final fileName = 'ticket-${DateTime.now().millisecondsSinceEpoch}.txt';
+    final filePath = p.join(dir.path, fileName);
+    final file = await File(filePath).create(recursive: true);
+    await file.writeAsString(
+      buildTicketText(
+        items: items,
+        paymentMethod: paymentMethod,
+        discount: discount,
+      ),
+    );
+    return filePath;
   }
 
   Future<void> close() async {
