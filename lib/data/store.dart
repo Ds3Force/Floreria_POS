@@ -16,7 +16,7 @@ class PosStore extends ChangeNotifier {
     required this.sales,
   });
 
-  static const _table = 'app_state';
+  static const _legacyTable = 'app_state';
   static const _productsKey = 'products';
   static const _customersKey = 'customers';
   static const _ordersKey = 'orders';
@@ -37,41 +37,185 @@ class PosStore extends ChangeNotifier {
     final database = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onCreate: (db, version) async {
-          await db.execute(
-            'CREATE TABLE $_table (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
-          );
+          await _createSchema(db);
+          await _seedDefaultsIfEmpty(db);
+        },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            await _createSchema(db);
+            await _migrateLegacyIfNeeded(db);
+            await db.execute('DROP TABLE IF EXISTS $_legacyTable');
+            await _seedDefaultsIfEmpty(db);
+          }
         },
       ),
     );
 
-    final productsRaw = await _getValue(database, _productsKey);
-    final customersRaw = await _getValue(database, _customersKey);
-    final ordersRaw = await _getValue(database, _ordersKey);
-    final salesRaw = await _getValue(database, _salesKey);
+    await _createSchema(database);
+    await _migrateLegacyIfNeeded(database);
+    await _seedDefaultsIfEmpty(database);
 
-    final store = PosStore(
+    return PosStore(
       database: database,
-      products: _decodeList(productsRaw, Product.fromJson, Product.demo),
-      customers: _decodeList(customersRaw, Customer.fromJson, Customer.demo),
-      orders: _decodeList(ordersRaw, FlowerOrder.fromJson, FlowerOrder.demo),
-      sales: _decodeList(salesRaw, SaleRecord.fromJson, <SaleRecord>[]),
+      products: await _loadProducts(database),
+      customers: await _loadCustomers(database),
+      orders: await _loadOrders(database),
+      sales: await _loadSales(database),
     );
-
-    if (productsRaw == null &&
-        customersRaw == null &&
-        ordersRaw == null &&
-        salesRaw == null) {
-      await store._persist();
-    }
-
-    return store;
   }
 
-  static Future<String?> _getValue(Database db, String key) async {
+  static Future<void> _createSchema(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS products (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        price REAL NOT NULL,
+        stock INTEGER NOT NULL,
+        min_stock INTEGER NOT NULL,
+        icon_code_point INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS customers (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        city TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS orders (
+        id TEXT PRIMARY KEY,
+        customer TEXT NOT NULL,
+        delivery_date TEXT NOT NULL,
+        status TEXT NOT NULL,
+        description TEXT NOT NULL,
+        total REAL NOT NULL,
+        advance_payment REAL NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sales (
+        id TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL,
+        payment_method TEXT NOT NULL,
+        discount REAL NOT NULL,
+        subtotal REAL NOT NULL,
+        total REAL NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sale_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sale_id TEXT NOT NULL,
+        product_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        quantity INTEGER NOT NULL,
+        price REAL NOT NULL,
+        FOREIGN KEY (sale_id) REFERENCES sales(id) ON DELETE CASCADE
+      )
+    ''');
+  }
+
+  static int? _firstIntValue(List<Map<String, Object?>> rows) {
+    if (rows.isEmpty) return null;
+    final value = rows.first.values.first;
+    return value is int ? value : (value as num?)?.toInt();
+  }
+
+  static Future<void> _seedDefaultsIfEmpty(Database db) async {
+    final count =
+        _firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM products')) ?? 0;
+    if (count > 0) return;
+    final batch = db.batch();
+    for (final product in Product.demo) {
+      batch.insert('products', _productMap(product));
+    }
+    for (final customer in Customer.demo) {
+      batch.insert('customers', _customerMap(customer));
+    }
+    for (final order in FlowerOrder.demo) {
+      batch.insert('orders', _orderMap(order));
+    }
+    await batch.commit(noResult: true);
+  }
+
+  static Future<void> _migrateLegacyIfNeeded(Database db) async {
+    final tables = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+      [_legacyTable],
+    );
+    if (tables.isEmpty) return;
+    final productsCount =
+        _firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM products')) ?? 0;
+    final customersCount =
+        _firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM customers')) ??
+        0;
+    final ordersCount =
+        _firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM orders')) ?? 0;
+    final salesCount =
+        _firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM sales')) ?? 0;
+    if (productsCount + customersCount + ordersCount + salesCount > 0) return;
+
+    final productsRaw = await _getLegacyValue(db, _productsKey);
+    final customersRaw = await _getLegacyValue(db, _customersKey);
+    final ordersRaw = await _getLegacyValue(db, _ordersKey);
+    final salesRaw = await _getLegacyValue(db, _salesKey);
+
+    final products = _decodeList(productsRaw, Product.fromJson, Product.demo);
+    final customers = _decodeList(
+      customersRaw,
+      Customer.fromJson,
+      Customer.demo,
+    );
+    final orders = _decodeList(
+      ordersRaw,
+      FlowerOrder.fromJson,
+      FlowerOrder.demo,
+    );
+    final sales = _decodeList(salesRaw, SaleRecord.fromJson, <SaleRecord>[]);
+
+    final batch = db.batch();
+    for (final product in products) {
+      batch.insert(
+        'products',
+        _productMap(product),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    for (final customer in customers) {
+      batch.insert(
+        'customers',
+        _customerMap(customer),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    for (final order in orders) {
+      batch.insert(
+        'orders',
+        _orderMap(order),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    for (final sale in sales) {
+      batch.insert(
+        'sales',
+        _saleMap(sale),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      for (final item in sale.items) {
+        batch.insert('sale_items', _saleItemMap(sale.id, item));
+      }
+    }
+    await batch.commit(noResult: true);
+  }
+
+  static Future<String?> _getLegacyValue(Database db, String key) async {
     final rows = await db.query(
-      _table,
+      _legacyTable,
       columns: ['value'],
       where: 'key = ?',
       whereArgs: [key],
@@ -92,89 +236,217 @@ class PosStore extends ChangeNotifier {
         .toList();
   }
 
-  Future<void> _putValue(String key, String value) async {
-    await database.insert(_table, {
-      'key': key,
-      'value': value,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  static Map<String, Object?> _productMap(Product p) => {
+    'id': p.id,
+    'name': p.name,
+    'category': p.category,
+    'price': p.price,
+    'stock': p.stock,
+    'min_stock': p.minStock,
+    'icon_code_point': p.iconCodePoint,
+  };
+  static Map<String, Object?> _customerMap(Customer c) => {
+    'id': c.id,
+    'name': c.name,
+    'phone': c.phone,
+    'city': c.city,
+  };
+  static Map<String, Object?> _orderMap(FlowerOrder o) => {
+    'id': o.id,
+    'customer': o.customer,
+    'delivery_date': o.deliveryDate.toIso8601String(),
+    'status': o.status,
+    'description': o.description,
+    'total': o.total,
+    'advance_payment': o.advancePayment,
+  };
+  static Map<String, Object?> _saleMap(SaleRecord s) => {
+    'id': s.id,
+    'created_at': s.createdAt.toIso8601String(),
+    'payment_method': s.paymentMethod,
+    'discount': s.discount,
+    'subtotal': s.subtotal,
+    'total': s.total,
+  };
+  static Map<String, Object?> _saleItemMap(String saleId, CartItem i) => {
+    'sale_id': saleId,
+    'product_id': i.productId,
+    'name': i.name,
+    'quantity': i.quantity,
+    'price': i.price,
+  };
+
+  static Future<List<Product>> _loadProducts(Database db) async {
+    final rows = await db.query('products', orderBy: 'name ASC');
+    return rows
+        .map(
+          (r) => Product(
+            id: r['id'] as String,
+            name: r['name'] as String,
+            category: r['category'] as String,
+            price: (r['price'] as num).toDouble(),
+            stock: r['stock'] as int,
+            minStock: r['min_stock'] as int,
+            iconCodePoint: r['icon_code_point'] as int,
+          ),
+        )
+        .toList();
   }
 
-  Future<void> _persist() async {
-    await _putValue(
-      _productsKey,
-      jsonEncode(products.map((e) => e.toJson()).toList()),
-    );
-    await _putValue(
-      _customersKey,
-      jsonEncode(customers.map((e) => e.toJson()).toList()),
-    );
-    await _putValue(
-      _ordersKey,
-      jsonEncode(orders.map((e) => e.toJson()).toList()),
-    );
-    await _putValue(
-      _salesKey,
-      jsonEncode(sales.map((e) => e.toJson()).toList()),
-    );
+  static Future<List<Customer>> _loadCustomers(Database db) async {
+    final rows = await db.query('customers', orderBy: 'name ASC');
+    return rows
+        .map(
+          (r) => Customer(
+            id: r['id'] as String,
+            name: r['name'] as String,
+            phone: r['phone'] as String,
+            city: r['city'] as String,
+          ),
+        )
+        .toList();
+  }
+
+  static Future<List<FlowerOrder>> _loadOrders(Database db) async {
+    final rows = await db.query('orders', orderBy: 'delivery_date DESC');
+    return rows
+        .map(
+          (r) => FlowerOrder(
+            id: r['id'] as String,
+            customer: r['customer'] as String,
+            deliveryDate: DateTime.parse(r['delivery_date'] as String),
+            status: r['status'] as String,
+            description: r['description'] as String,
+            total: (r['total'] as num).toDouble(),
+            advancePayment: (r['advance_payment'] as num).toDouble(),
+          ),
+        )
+        .toList();
+  }
+
+  static Future<List<SaleRecord>> _loadSales(Database db) async {
+    final salesRows = await db.query('sales', orderBy: 'created_at DESC');
+    final itemRows = await db.query('sale_items', orderBy: 'id ASC');
+    final itemsBySale = <String, List<CartItem>>{};
+    for (final r in itemRows) {
+      final saleId = r['sale_id'] as String;
+      (itemsBySale[saleId] ??= []).add(
+        CartItem(
+          productId: r['product_id'] as String,
+          name: r['name'] as String,
+          quantity: r['quantity'] as int,
+          price: (r['price'] as num).toDouble(),
+        ),
+      );
+    }
+    return salesRows
+        .map(
+          (r) => SaleRecord(
+            id: r['id'] as String,
+            createdAt: DateTime.parse(r['created_at'] as String),
+            paymentMethod: r['payment_method'] as String,
+            discount: (r['discount'] as num).toDouble(),
+            subtotal: (r['subtotal'] as num).toDouble(),
+            total: (r['total'] as num).toDouble(),
+            items: itemsBySale[r['id'] as String] ?? const [],
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> _reloadAll() async {
+    products
+      ..clear()
+      ..addAll(await _loadProducts(database));
+    customers
+      ..clear()
+      ..addAll(await _loadCustomers(database));
+    orders
+      ..clear()
+      ..addAll(await _loadOrders(database));
+    sales
+      ..clear()
+      ..addAll(await _loadSales(database));
   }
 
   Future<void> addProduct(Product product) async {
-    products.insert(0, product);
-    await _persist();
+    await database.insert(
+      'products',
+      _productMap(product),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    await _reloadAll();
     notifyListeners();
   }
 
   Future<void> updateProduct(Product product) async {
-    final i = products.indexWhere((e) => e.id == product.id);
-    if (i < 0) return;
-    products[i] = product;
-    await _persist();
+    await database.update(
+      'products',
+      _productMap(product),
+      where: 'id = ?',
+      whereArgs: [product.id],
+    );
+    await _reloadAll();
     notifyListeners();
   }
 
   Future<void> deleteProduct(String id) async {
-    products.removeWhere((e) => e.id == id);
-    await _persist();
+    await database.delete('products', where: 'id = ?', whereArgs: [id]);
+    await _reloadAll();
     notifyListeners();
   }
 
   Future<void> addCustomer(Customer customer) async {
-    customers.insert(0, customer);
-    await _persist();
+    await database.insert(
+      'customers',
+      _customerMap(customer),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    await _reloadAll();
     notifyListeners();
   }
 
   Future<void> updateCustomer(Customer customer) async {
-    final i = customers.indexWhere((e) => e.id == customer.id);
-    if (i < 0) return;
-    customers[i] = customer;
-    await _persist();
+    await database.update(
+      'customers',
+      _customerMap(customer),
+      where: 'id = ?',
+      whereArgs: [customer.id],
+    );
+    await _reloadAll();
     notifyListeners();
   }
 
   Future<void> deleteCustomer(String id) async {
-    customers.removeWhere((e) => e.id == id);
-    await _persist();
+    await database.delete('customers', where: 'id = ?', whereArgs: [id]);
+    await _reloadAll();
     notifyListeners();
   }
 
   Future<void> addOrder(FlowerOrder order) async {
-    orders.insert(0, order);
-    await _persist();
+    await database.insert(
+      'orders',
+      _orderMap(order),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    await _reloadAll();
     notifyListeners();
   }
 
   Future<void> updateOrder(FlowerOrder order) async {
-    final i = orders.indexWhere((e) => e.id == order.id);
-    if (i < 0) return;
-    orders[i] = order;
-    await _persist();
+    await database.update(
+      'orders',
+      _orderMap(order),
+      where: 'id = ?',
+      whereArgs: [order.id],
+    );
+    await _reloadAll();
     notifyListeners();
   }
 
   Future<void> deleteOrder(String id) async {
-    orders.removeWhere((e) => e.id == id);
-    await _persist();
+    await database.delete('orders', where: 'id = ?', whereArgs: [id]);
+    await _reloadAll();
     notifyListeners();
   }
 
@@ -183,20 +455,27 @@ class PosStore extends ChangeNotifier {
     required String paymentMethod,
     required double discount,
   }) async {
-    for (final item in items) {
-      final index = products.indexWhere((p) => p.id == item.productId);
-      if (index >= 0) {
-        final current = products[index];
-        products[index] = current.copyWith(
-          stock: (current.stock - item.quantity).clamp(0, 99999),
+    await database.transaction((txn) async {
+      for (final item in items) {
+        final rows = await txn.query(
+          'products',
+          columns: ['stock'],
+          where: 'id = ?',
+          whereArgs: [item.productId],
+          limit: 1,
         );
+        if (rows.isNotEmpty) {
+          final stock = rows.first['stock'] as int;
+          await txn.update(
+            'products',
+            {'stock': (stock - item.quantity).clamp(0, 99999)},
+            where: 'id = ?',
+            whereArgs: [item.productId],
+          );
+        }
       }
-    }
-
-    final subtotal = items.fold<double>(0, (sum, item) => sum + item.total);
-    sales.insert(
-      0,
-      SaleRecord(
+      final subtotal = items.fold<double>(0, (sum, item) => sum + item.total);
+      final sale = SaleRecord(
         id: 'SALE-${DateTime.now().millisecondsSinceEpoch}',
         createdAt: DateTime.now(),
         paymentMethod: paymentMethod,
@@ -204,9 +483,17 @@ class PosStore extends ChangeNotifier {
         subtotal: subtotal,
         total: (subtotal - discount).clamp(0, 9999999),
         items: items.map((e) => e.copyWith()).toList(),
-      ),
-    );
-    await _persist();
+      );
+      await txn.insert(
+        'sales',
+        _saleMap(sale),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      for (final item in sale.items) {
+        await txn.insert('sale_items', _saleItemMap(sale.id, item));
+      }
+    });
+    await _reloadAll();
     notifyListeners();
   }
 
