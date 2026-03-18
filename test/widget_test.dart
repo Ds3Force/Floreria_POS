@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:floreria_pos/main.dart';
+import 'package:floreria_pos/data/models.dart';
 
 void main() {
   test('Product serializes correctly', () {
