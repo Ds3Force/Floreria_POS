@@ -258,7 +258,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
 
     return _page(
       'Ventas',
-      'Caja, historial y ticket visual',
+      'Caja, historial y ticket exportable',
       LayoutBuilder(
         builder: (context, c) {
           final vertical = c.maxWidth < 1100;
@@ -340,10 +340,13 @@ class _PosHomeShellState extends State<PosHomeShell> {
                           const Text('Sin ventas todavía.')
                         else
                           ...widget.store.sales
-                              .take(8)
+                              .take(10)
                               .map(
-                                (sale) => ListTile(
-                                  contentPadding: EdgeInsets.zero,
+                                (sale) => ExpansionTile(
+                                  tilePadding: EdgeInsets.zero,
+                                  childrenPadding: const EdgeInsets.only(
+                                    bottom: 8,
+                                  ),
                                   title: Text(
                                     '${sale.items.length} artículos • ${sale.paymentMethod}',
                                   ),
@@ -353,6 +356,47 @@ class _PosHomeShellState extends State<PosHomeShell> {
                                     ).format(sale.createdAt),
                                   ),
                                   trailing: Text(currency.format(sale.total)),
+                                  children: [
+                                    ...sale.items.map(
+                                      (item) => ListTile(
+                                        dense: true,
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                            ),
+                                        title: Text(item.name),
+                                        subtitle: Text(
+                                          '${item.quantity} x ${currency.format(item.price)}',
+                                        ),
+                                        trailing: Text(
+                                          currency.format(item.total),
+                                        ),
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          _summary(
+                                            'Subtotal',
+                                            currency.format(sale.subtotal),
+                                          ),
+                                          _summary(
+                                            'Descuento',
+                                            currency.format(sale.discount),
+                                          ),
+                                          _summary(
+                                            'Total',
+                                            currency.format(sale.total),
+                                            bold: true,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                       ],
@@ -548,8 +592,8 @@ class _PosHomeShellState extends State<PosHomeShell> {
           child: Column(
             children: [
               TextField(
-                onChanged: (value) => setState(() => orderQuery = value),
-                decoration: _input('Buscar pedido, cliente o estado'),
+                onChanged: (value) => setState(() => customerQuery = value),
+                decoration: _input('Buscar cliente, ciudad o teléfono'),
               ),
               const SizedBox(height: 12),
               Align(
@@ -617,8 +661,8 @@ class _PosHomeShellState extends State<PosHomeShell> {
           child: Column(
             children: [
               TextField(
-                onChanged: (value) => setState(() => orderQuery = value),
-                decoration: _input('Buscar pedido, cliente o estado'),
+                onChanged: (value) => setState(() => customerQuery = value),
+                decoration: _input('Buscar cliente, ciudad o teléfono'),
               ),
               const SizedBox(height: 12),
               Align(
