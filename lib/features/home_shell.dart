@@ -3,6 +3,8 @@ import 'package:intl/intl.dart';
 
 import '../data/models.dart';
 import '../data/store.dart';
+import 'widgets/sidebar.dart';
+import 'widgets/ui_bits.dart';
 
 class PosHomeShell extends StatefulWidget {
   const PosHomeShell({super.key, required this.store});
@@ -109,7 +111,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
             }
             return Row(
               children: [
-                _Sidebar(
+                PosSidebar(
                   selectedIndex: selectedIndex,
                   onSelect: (index) => setState(() => selectedIndex = index),
                 ),
@@ -143,7 +145,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
             (stats?['inventoryValue'] as num?)?.toDouble() ?? 0;
         final salesTodayCount = (stats?['salesTodayCount'] as int?) ?? 0;
 
-        return _page(
+        return buildPageScaffold(
           'Dashboard',
           'Resumen general del negocio',
           Column(
@@ -153,22 +155,22 @@ class _PosHomeShellState extends State<PosHomeShell> {
                 spacing: 16,
                 runSpacing: 16,
                 children: [
-                  _metric(
+                  buildMetricCard(
                     'Ventas de hoy',
                     currency.format(salesToday),
                     Icons.attach_money_rounded,
                   ),
-                  _metric(
+                  buildMetricCard(
                     'Pedidos activos',
                     activeOrders.toString(),
                     Icons.assignment_turned_in_rounded,
                   ),
-                  _metric(
+                  buildMetricCard(
                     'Stock bajo',
                     lowStock.toString(),
                     Icons.warning_amber_rounded,
                   ),
-                  _metric(
+                  buildMetricCard(
                     'Valor inventario',
                     currency.format(inventoryValue),
                     Icons.payments_outlined,
@@ -194,15 +196,15 @@ class _PosHomeShellState extends State<PosHomeShell> {
                               ),
                             ),
                             const SizedBox(height: 12),
-                            _summary(
+                            buildSummaryRow(
                               'Ventas registradas hoy',
                               salesTodayCount.toString(),
                             ),
-                            _summary(
+                            buildSummaryRow(
                               'Pedidos pendientes',
                               activeOrders.toString(),
                             ),
-                            _summary(
+                            buildSummaryRow(
                               'Productos en alerta',
                               lowStock.toString(),
                               bold: true,
@@ -280,7 +282,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
       return matchesQuery && matchesCategory;
     }).toList();
 
-    return _page(
+    return buildPageScaffold(
       'Productos',
       'CRUD completo con filtros útiles',
       Card(
@@ -294,7 +296,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                     child: TextField(
                       onChanged: (value) =>
                           setState(() => productQuery = value),
-                      decoration: _input('Buscar producto o categoría'),
+                      decoration: buildInput('Buscar producto o categoría'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -310,7 +312,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                       onChanged: (value) => setState(
                         () => productCategoryFilter = value ?? 'Todas',
                       ),
-                      decoration: _input('Categoría'),
+                      decoration: buildInput('Categoría'),
                     ),
                   ),
                 ],
@@ -371,7 +373,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
     final discount = double.tryParse(discountController.text) ?? 0;
     final total = (subtotal - discount).clamp(0, 9999999);
 
-    return _page(
+    return buildPageScaffold(
       'Ventas',
       'Caja, historial y ticket exportable',
       LayoutBuilder(
@@ -410,7 +412,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                           ],
                           onChanged: (value) =>
                               setState(() => draft.customer = value),
-                          decoration: _input('Cliente'),
+                          decoration: buildInput('Cliente'),
                         ),
                         const SizedBox(height: 12),
                         DropdownButtonFormField<Product>(
@@ -427,13 +429,13 @@ class _PosHomeShellState extends State<PosHomeShell> {
                               .toList(),
                           onChanged: (value) =>
                               setState(() => selectedProduct = value),
-                          decoration: _input('Producto'),
+                          decoration: buildInput('Producto'),
                         ),
                         const SizedBox(height: 12),
                         TextField(
                           controller: quantityController,
                           keyboardType: TextInputType.number,
-                          decoration: _input('Cantidad'),
+                          decoration: buildInput('Cantidad'),
                         ),
                         const SizedBox(height: 12),
                         OutlinedButton.icon(
@@ -514,15 +516,15 @@ class _PosHomeShellState extends State<PosHomeShell> {
                                       ),
                                       child: Column(
                                         children: [
-                                          _summary(
+                                          buildSummaryRow(
                                             'Subtotal',
                                             currency.format(sale.subtotal),
                                           ),
-                                          _summary(
+                                          buildSummaryRow(
                                             'Descuento',
                                             currency.format(sale.discount),
                                           ),
-                                          _summary(
+                                          buildSummaryRow(
                                             'Total',
                                             currency.format(sale.total),
                                             bold: true,
@@ -611,9 +613,19 @@ class _PosHomeShellState extends State<PosHomeShell> {
                               ),
                             ),
                           const Divider(),
-                          _summary('Subtotal', currency.format(subtotal)),
-                          _summary('Descuento', currency.format(discount)),
-                          _summary('Total', currency.format(total), bold: true),
+                          buildSummaryRow(
+                            'Subtotal',
+                            currency.format(subtotal),
+                          ),
+                          buildSummaryRow(
+                            'Descuento',
+                            currency.format(discount),
+                          ),
+                          buildSummaryRow(
+                            'Total',
+                            currency.format(total),
+                            bold: true,
+                          ),
                           const SizedBox(height: 8),
                           Text('Pago: $paymentMethod'),
                         ],
@@ -625,7 +637,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
-                      decoration: _input('Descuento'),
+                      decoration: buildInput('Descuento'),
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
@@ -637,7 +649,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                           .toList(),
                       onChanged: (value) =>
                           setState(() => paymentMethod = value ?? 'Tarjeta'),
-                      decoration: _input('Pago'),
+                      decoration: buildInput('Pago'),
                     ),
                     const SizedBox(height: 16),
                     Row(
@@ -726,7 +738,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
           orderStatusFilter == 'Todos' || o.status == orderStatusFilter;
       return matchesQuery && matchesStatus;
     }).toList();
-    return _page(
+    return buildPageScaffold(
       'Pedidos',
       'Gestión de entregas con filtros',
       Card(
@@ -739,7 +751,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                   Expanded(
                     child: TextField(
                       onChanged: (value) => setState(() => orderQuery = value),
-                      decoration: _input('Buscar pedido, cliente o estado'),
+                      decoration: buildInput('Buscar pedido, cliente o estado'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -754,7 +766,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                           .toList(),
                       onChanged: (value) =>
                           setState(() => orderStatusFilter = value ?? 'Todos'),
-                      decoration: _input('Estado'),
+                      decoration: buildInput('Estado'),
                     ),
                   ),
                 ],
@@ -816,7 +828,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                     c.phone.contains(customerQuery),
               )
               .toList();
-    return _page(
+    return buildPageScaffold(
       'Clientes',
       'Directorio editable',
       Card(
@@ -826,7 +838,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
             children: [
               TextField(
                 onChanged: (value) => setState(() => customerQuery = value),
-                decoration: _input('Buscar cliente, ciudad o teléfono'),
+                decoration: buildInput('Buscar cliente, ciudad o teléfono'),
               ),
               const SizedBox(height: 12),
               Align(
@@ -870,7 +882,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
   }
 
   Widget _inventory() {
-    return _page(
+    return buildPageScaffold(
       'Inventario',
       'Control visual de existencias',
       Card(
@@ -955,7 +967,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
             : <Map<String, Object?>>[];
         final avgTicket = salesCount == 0 ? 0.0 : totalSales / salesCount;
 
-        return _page(
+        return buildPageScaffold(
           'Reportes',
           'Resumen con filtro por fecha',
           Column(
@@ -993,17 +1005,17 @@ class _PosHomeShellState extends State<PosHomeShell> {
                 spacing: 16,
                 runSpacing: 16,
                 children: [
-                  _metric(
+                  buildMetricCard(
                     'Ventas filtradas',
                     salesCount.toString(),
                     Icons.receipt_long_outlined,
                   ),
-                  _metric(
+                  buildMetricCard(
                     'Ingresos totales',
                     currency.format(totalSales),
                     Icons.savings_outlined,
                   ),
-                  _metric(
+                  buildMetricCard(
                     'Ticket promedio',
                     currency.format(avgTicket),
                     Icons.point_of_sale_outlined,
@@ -1052,89 +1064,6 @@ class _PosHomeShellState extends State<PosHomeShell> {
     );
   }
 
-  Widget _page(String title, String subtitle, Widget child) {
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 6),
-          Text(subtitle, style: const TextStyle(color: Colors.black54)),
-          const SizedBox(height: 20),
-          child,
-        ],
-      ),
-    );
-  }
-
-  Widget _metric(String title, String value, IconData icon) {
-    return SizedBox(
-      width: 250,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CircleAvatar(
-                backgroundColor: const Color(0xFFE7F5EA),
-                child: Icon(icon, color: const Color(0xFF35523B)),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(title, style: const TextStyle(color: Colors.black54)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _summary(String label, String value, {bool bold = false}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
-            ),
-          ),
-          const Spacer(),
-          Text(
-            value,
-            style: TextStyle(
-              fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  InputDecoration _input(String label) {
-    return InputDecoration(
-      labelText: label,
-      filled: true,
-      fillColor: const Color(0xFFF8F4EF),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: BorderSide.none,
-      ),
-    );
-  }
-
   bool _validateText(String value, {int min = 1}) => value.trim().length >= min;
   bool _validateMoney(String value) => (double.tryParse(value) ?? -1) >= 0;
   bool _validateInt(String value, {int min = 0}) =>
@@ -1160,11 +1089,11 @@ class _PosHomeShellState extends State<PosHomeShell> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(controller: name, decoration: _input('Nombre')),
+                TextField(controller: name, decoration: buildInput('Nombre')),
                 const SizedBox(height: 12),
                 TextField(
                   controller: category,
-                  decoration: _input('Categoría'),
+                  decoration: buildInput('Categoría'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -1172,19 +1101,19 @@ class _PosHomeShellState extends State<PosHomeShell> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: _input('Precio'),
+                  decoration: buildInput('Precio'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: stock,
                   keyboardType: TextInputType.number,
-                  decoration: _input('Stock'),
+                  decoration: buildInput('Stock'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: minStock,
                   keyboardType: TextInputType.number,
-                  decoration: _input('Stock mínimo'),
+                  decoration: buildInput('Stock mínimo'),
                 ),
                 if (error != null)
                   Padding(
@@ -1269,11 +1198,14 @@ class _PosHomeShellState extends State<PosHomeShell> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(controller: name, decoration: _input('Nombre')),
+                TextField(controller: name, decoration: buildInput('Nombre')),
                 const SizedBox(height: 12),
-                TextField(controller: phone, decoration: _input('Teléfono')),
+                TextField(
+                  controller: phone,
+                  decoration: buildInput('Teléfono'),
+                ),
                 const SizedBox(height: 12),
-                TextField(controller: city, decoration: _input('Ciudad')),
+                TextField(controller: city, decoration: buildInput('Ciudad')),
                 if (error != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
@@ -1364,12 +1296,12 @@ class _PosHomeShellState extends State<PosHomeShell> {
                   onChanged: (value) => setLocal(
                     () => selectedCustomer = value ?? selectedCustomer,
                   ),
-                  decoration: _input('Cliente'),
+                  decoration: buildInput('Cliente'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: description,
-                  decoration: _input('Descripción'),
+                  decoration: buildInput('Descripción'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -1377,7 +1309,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: _input('Total'),
+                  decoration: buildInput('Total'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -1385,7 +1317,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: _input('Anticipo'),
+                  decoration: buildInput('Anticipo'),
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
@@ -1403,7 +1335,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
                           .toList(),
                   onChanged: (value) =>
                       setLocal(() => status = value ?? status),
-                  decoration: _input('Estado'),
+                  decoration: buildInput('Estado'),
                 ),
                 const SizedBox(height: 12),
                 ListTile(
@@ -1490,107 +1422,6 @@ class _PosHomeShellState extends State<PosHomeShell> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.selectedIndex, required this.onSelect});
-  final int selectedIndex;
-  final ValueChanged<int> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    const items = [
-      (Icons.dashboard_rounded, 'Dashboard'),
-      (Icons.local_florist_rounded, 'Productos'),
-      (Icons.point_of_sale_rounded, 'Ventas'),
-      (Icons.assignment_rounded, 'Pedidos'),
-      (Icons.people_rounded, 'Clientes'),
-      (Icons.inventory_2_rounded, 'Inventario'),
-      (Icons.bar_chart_rounded, 'Reportes'),
-    ];
-
-    return Container(
-      width: 260,
-      margin: const EdgeInsets.all(20),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFCFBF8),
-        borderRadius: BorderRadius.circular(28),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: CircleAvatar(
-              backgroundColor: Color(0xFFE8F0E8),
-              child: Icon(Icons.local_florist, color: Color(0xFF4A6B50)),
-            ),
-            title: Text(
-              'Florería POS',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            subtitle: Text('Más ordenada, menos caos'),
-          ),
-          const SizedBox(height: 20),
-          ...List.generate(items.length, (index) {
-            final item = items[index];
-            final selected = index == selectedIndex;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(18),
-                onTap: () => onSelect(index),
-                child: Ink(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 14,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? const Color(0xFF6D9773)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        item.$1,
-                        color: selected
-                            ? Colors.white
-                            : const Color(0xFF53715A),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        item.$2,
-                        style: TextStyle(
-                          color: selected
-                              ? Colors.white
-                              : const Color(0xFF314235),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          }),
-          const Spacer(),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF1E6),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Text(
-              'Ahora las ventas pueden ir asociadas a cliente y los filtros ya sirven de verdad.',
-            ),
-          ),
-        ],
       ),
     );
   }
