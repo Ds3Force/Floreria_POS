@@ -7,6 +7,8 @@ import 'dashboard/dashboard_view.dart';
 import 'sales/sales_view.dart';
 import 'products/products_view.dart';
 import 'orders/orders_view.dart';
+import 'customers/customers_view.dart';
+import 'reports/reports_view.dart';
 import 'widgets/sidebar.dart';
 import 'widgets/ui_bits.dart';
 
@@ -85,9 +87,28 @@ class _PosHomeShellState extends State<PosHomeShell> {
         onAdd: () => _showOrderDialog(),
         onEdit: (order) => _showOrderDialog(initial: order),
       ),
-      _customers(),
+      CustomersView(
+        store: widget.store,
+        customerQuery: customerQuery,
+        onQueryChanged: (value) => setState(() => customerQuery = value),
+        onAdd: () => _showCustomerDialog(),
+        onEdit: (customer) => _showCustomerDialog(initial: customer),
+      ),
       _inventory(),
-      _reports(),
+      ReportsView(
+        store: widget.store,
+        reportRange: reportRange,
+        onPickRange: () async {
+          final picked = await showDateRangePicker(
+            context: context,
+            firstDate: DateTime(2024),
+            lastDate: DateTime.now().add(const Duration(days: 365)),
+            initialDateRange: reportRange,
+          );
+          if (picked != null) setState(() => reportRange = picked);
+        },
+        onClearRange: () => setState(() => reportRange = null),
+      ),
     ];
 
     return Scaffold(
@@ -162,74 +183,6 @@ class _PosHomeShellState extends State<PosHomeShell> {
     );
   }
 
-  Widget _customers() {
-    final filtered = customerQuery.trim().isEmpty
-        ? widget.store.customers
-        : widget.store.customers
-              .where(
-                (c) =>
-                    c.name.toLowerCase().contains(
-                      customerQuery.toLowerCase(),
-                    ) ||
-                    c.city.toLowerCase().contains(
-                      customerQuery.toLowerCase(),
-                    ) ||
-                    c.phone.contains(customerQuery),
-              )
-              .toList();
-    return buildPageScaffold(
-      'Clientes',
-      'Directorio editable',
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            children: [
-              TextField(
-                onChanged: (value) => setState(() => customerQuery = value),
-                decoration: buildInput('Buscar cliente, ciudad o teléfono'),
-              ),
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  onPressed: () => _showCustomerDialog(),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Agregar cliente'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              ...filtered.map(
-                (customer) => ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: const Color(0xFFE7F0EA),
-                    child: Text(customer.name.characters.first),
-                  ),
-                  title: Text(customer.name),
-                  subtitle: Text('${customer.phone} • ${customer.city}'),
-                  trailing: Wrap(
-                    spacing: 8,
-                    children: [
-                      IconButton(
-                        onPressed: () => _showCustomerDialog(initial: customer),
-                        icon: const Icon(Icons.edit_outlined),
-                      ),
-                      IconButton(
-                        onPressed: () =>
-                            widget.store.deleteCustomer(customer.id),
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _inventory() {
     return buildPageScaffold(
       'Inventario',
@@ -292,124 +245,6 @@ class _PosHomeShellState extends State<PosHomeShell> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _reports() {
-    final currency = NumberFormat.currency(locale: 'es_MX', symbol: r'$');
-    final start = reportRange?.start;
-    final end = reportRange?.end.add(const Duration(days: 1));
-
-    return FutureBuilder<List<Object>>(
-      future: Future.wait([
-        widget.store.salesTotalForRange(start: start, end: end),
-        widget.store.salesCountForRange(start: start, end: end),
-        widget.store.topProducts(start: start, end: end),
-      ]),
-      builder: (context, snapshot) {
-        final totalSales = snapshot.hasData
-            ? (snapshot.data![0] as double)
-            : 0.0;
-        final salesCount = snapshot.hasData ? (snapshot.data![1] as int) : 0;
-        final topItems = snapshot.hasData
-            ? (snapshot.data![2] as List<Map<String, Object?>>)
-            : <Map<String, Object?>>[];
-        final avgTicket = salesCount == 0 ? 0.0 : totalSales / salesCount;
-
-        return buildPageScaffold(
-          'Reportes',
-          'Resumen con filtro por fecha',
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final picked = await showDateRangePicker(
-                        context: context,
-                        firstDate: DateTime(2024),
-                        lastDate: DateTime.now().add(const Duration(days: 365)),
-                        initialDateRange: reportRange,
-                      );
-                      if (picked != null) setState(() => reportRange = picked);
-                    },
-                    icon: const Icon(Icons.date_range_outlined),
-                    label: Text(
-                      reportRange == null
-                          ? 'Filtrar fechas'
-                          : '${DateFormat('dd/MM').format(reportRange!.start)} - ${DateFormat('dd/MM').format(reportRange!.end)}',
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (reportRange != null)
-                    TextButton(
-                      onPressed: () => setState(() => reportRange = null),
-                      child: const Text('Limpiar'),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 16,
-                runSpacing: 16,
-                children: [
-                  buildMetricCard(
-                    'Ventas filtradas',
-                    salesCount.toString(),
-                    Icons.receipt_long_outlined,
-                  ),
-                  buildMetricCard(
-                    'Ingresos totales',
-                    currency.format(totalSales),
-                    Icons.savings_outlined,
-                  ),
-                  buildMetricCard(
-                    'Ticket promedio',
-                    currency.format(avgTicket),
-                    Icons.point_of_sale_outlined,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Productos más vendidos',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      if (topItems.isEmpty)
-                        const Text('Todavía no hay ventas para reportar.')
-                      else
-                        ...topItems
-                            .take(8)
-                            .map(
-                              (e) => ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(
-                                  (e['name'] as String?) ?? 'Sin nombre',
-                                ),
-                                trailing: Text(
-                                  '${((e['quantity'] as num?)?.toInt() ?? 0)} pzs',
-                                ),
-                              ),
-                            ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
     );
   }
 
