@@ -9,6 +9,8 @@ import 'products/products_view.dart';
 import 'orders/orders_view.dart';
 import 'customers/customers_view.dart';
 import 'reports/reports_view.dart';
+import 'inventory/inventory_view.dart';
+import 'dialogs/validators.dart';
 import 'widgets/sidebar.dart';
 import 'widgets/ui_bits.dart';
 
@@ -94,7 +96,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
         onAdd: () => _showCustomerDialog(),
         onEdit: (customer) => _showCustomerDialog(initial: customer),
       ),
-      _inventory(),
+      InventoryView(store: widget.store),
       ReportsView(
         store: widget.store,
         reportRange: reportRange,
@@ -183,76 +185,6 @@ class _PosHomeShellState extends State<PosHomeShell> {
     );
   }
 
-  Widget _inventory() {
-    return buildPageScaffold(
-      'Inventario',
-      'Control visual de existencias',
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            children: widget.store.products
-                .map(
-                  (product) => Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                product.name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(product.category),
-                            ],
-                          ),
-                        ),
-                        SizedBox(
-                          width: 180,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(999),
-                            child: LinearProgressIndicator(
-                              minHeight: 10,
-                              value: (product.stock / (product.minStock * 3))
-                                  .clamp(0, 1),
-                              backgroundColor: const Color(0xFFE9E3DD),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        SizedBox(
-                          width: 80,
-                          child: Text(
-                            '${product.stock} pzs',
-                            textAlign: TextAlign.end,
-                            style: TextStyle(
-                              color: product.stock <= product.minStock
-                                  ? Colors.redAccent
-                                  : Colors.black87,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-                .toList(),
-          ),
-        ),
-      ),
-    );
-  }
-
-  bool _validateText(String value, {int min = 1}) => value.trim().length >= min;
-  bool _validateMoney(String value) => (double.tryParse(value) ?? -1) >= 0;
-  bool _validateInt(String value, {int min = 0}) =>
-      (int.tryParse(value) ?? min - 1) >= min;
-
   Future<void> _showProductDialog({Product? initial}) async {
     final name = TextEditingController(text: initial?.name ?? '');
     final category = TextEditingController(text: initial?.category ?? '');
@@ -317,26 +249,26 @@ class _PosHomeShellState extends State<PosHomeShell> {
             ),
             FilledButton(
               onPressed: () async {
-                if (!_validateText(name.text, min: 2)) {
+                if (!validateText(name.text, min: 2)) {
                   return setLocal(
                     () => error = 'Ponle un nombre válido al producto.',
                   );
                 }
-                if (!_validateText(category.text, min: 2)) {
+                if (!validateText(category.text, min: 2)) {
                   return setLocal(
                     () =>
                         error = 'La categoría necesita al menos 2 caracteres.',
                   );
                 }
-                if (!_validateMoney(price.text)) {
+                if (!validateMoney(price.text)) {
                   return setLocal(
                     () => error = 'El precio debe ser un número válido.',
                   );
                 }
-                if (!_validateInt(stock.text)) {
+                if (!validateInt(stock.text)) {
                   return setLocal(() => error = 'El stock debe ser 0 o mayor.');
                 }
-                if (!_validateInt(minStock.text)) {
+                if (!validateInt(minStock.text)) {
                   return setLocal(
                     () => error = 'El stock mínimo debe ser 0 o mayor.',
                   );
@@ -408,17 +340,17 @@ class _PosHomeShellState extends State<PosHomeShell> {
             ),
             FilledButton(
               onPressed: () async {
-                if (!_validateText(name.text, min: 2)) {
+                if (!validateText(name.text, min: 2)) {
                   return setLocal(
                     () => error = 'Ponle un nombre válido al cliente.',
                   );
                 }
-                if (!_validateText(phone.text, min: 8)) {
+                if (!validateText(phone.text, min: 8)) {
                   return setLocal(
                     () => error = 'El teléfono se ve demasiado corto.',
                   );
                 }
-                if (!_validateText(city.text, min: 2)) {
+                if (!validateText(city.text, min: 2)) {
                   return setLocal(
                     () => error = 'La ciudad necesita al menos 2 caracteres.',
                   );
@@ -575,15 +507,15 @@ class _PosHomeShellState extends State<PosHomeShell> {
             ),
             FilledButton(
               onPressed: () async {
-                if (!_validateText(description.text, min: 4)) {
+                if (!validateText(description.text, min: 4)) {
                   return setLocal(
                     () => error = 'Describe mejor el arreglo o pedido.',
                   );
                 }
-                if (!_validateMoney(total.text)) {
+                if (!validateMoney(total.text)) {
                   return setLocal(() => error = 'El total debe ser válido.');
                 }
-                if (!_validateMoney(advance.text)) {
+                if (!validateMoney(advance.text)) {
                   return setLocal(() => error = 'El anticipo debe ser válido.');
                 }
                 final order = FlowerOrder(
