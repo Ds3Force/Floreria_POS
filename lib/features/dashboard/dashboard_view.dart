@@ -24,6 +24,9 @@ class DashboardView extends StatelessWidget {
         final inventoryValue =
             (stats?['inventoryValue'] as num?)?.toDouble() ?? 0;
         final salesTodayCount = (stats?['salesTodayCount'] as int?) ?? 0;
+        final cashToday =
+            (stats?['cashToday'] as Map<String, Object?>?) ?? const {};
+        final cashTotal = (cashToday['grandTotal'] as num?)?.toDouble() ?? 0;
 
         return buildPageScaffold(
           'Dashboard',
@@ -83,6 +86,18 @@ class DashboardView extends StatelessWidget {
                             buildSummaryRow(
                               'Pedidos pendientes',
                               activeOrders.toString(),
+                            ),
+                            buildSummaryRow(
+                              'Caja del día',
+                              currency.format(cashTotal),
+                            ),
+                            buildSummaryRow(
+                              'Promedio por venta',
+                              currency.format(
+                                salesTodayCount == 0
+                                    ? 0
+                                    : cashTotal / salesTodayCount,
+                              ),
                             ),
                             buildSummaryRow(
                               'Productos en alerta',

@@ -29,6 +29,9 @@ class ReportsView extends StatelessWidget {
         store.salesTotalForRange(start: start, end: end),
         store.salesCountForRange(start: start, end: end),
         store.topProducts(start: start, end: end),
+        store.topCustomers(start: start, end: end),
+        store.cashSummary(start: start, end: end),
+        store.inventoryInsights(),
       ]),
       builder: (context, snapshot) {
         final totalSales = snapshot.hasData
@@ -38,6 +41,15 @@ class ReportsView extends StatelessWidget {
         final topItems = snapshot.hasData
             ? (snapshot.data![2] as List<Map<String, Object?>>)
             : <Map<String, Object?>>[];
+        final topCustomers = snapshot.hasData
+            ? (snapshot.data![3] as List<Map<String, Object?>>)
+            : <Map<String, Object?>>[];
+        final cashSummary = snapshot.hasData
+            ? (snapshot.data![4] as Map<String, Object?>)
+            : <String, Object?>{};
+        final inventoryInsights = snapshot.hasData
+            ? (snapshot.data![5] as Map<String, Object?>)
+            : <String, Object?>{};
         final avgTicket = salesCount == 0 ? 0.0 : totalSales / salesCount;
 
         return buildPageScaffold(
@@ -121,6 +133,97 @@ class ReportsView extends StatelessWidget {
                     ],
                   ),
                 ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Top clientes',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            if (topCustomers.isEmpty)
+                              const Text(
+                                'Todavía no hay clientes con ventas registradas.',
+                              )
+                            else
+                              ...topCustomers.map(
+                                (c) => ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(
+                                    (c['customer_name'] as String?) ??
+                                        'Sin nombre',
+                                  ),
+                                  subtitle: Text(
+                                    '${((c['visits'] as num?)?.toInt() ?? 0)} ventas',
+                                  ),
+                                  trailing: Text(
+                                    currency.format(
+                                      (c['total_spent'] as num?)?.toDouble() ??
+                                          0,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Caja e inventario',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            buildSummaryRow(
+                              'Total en caja',
+                              currency.format(
+                                (cashSummary['grandTotal'] as num?)
+                                        ?.toDouble() ??
+                                    0,
+                              ),
+                            ),
+                            buildSummaryRow(
+                              'Productos en alerta',
+                              '${inventoryInsights['lowStock'] ?? 0}',
+                            ),
+                            buildSummaryRow(
+                              'Movimientos por merma',
+                              '${inventoryInsights['shrinkCount'] ?? 0}',
+                            ),
+                            buildSummaryRow(
+                              'Unidades perdidas',
+                              '${inventoryInsights['shrinkUnits'] ?? 0}',
+                              bold: true,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

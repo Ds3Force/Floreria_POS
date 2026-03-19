@@ -630,6 +630,87 @@ class PosStore extends ChangeNotifier {
     );
   }
 
+  Future<List<Map<String, Object?>>> topCustomers({
+    int limit = 5,
+    DateTime? start,
+    DateTime? end,
+  }) async {
+    final conditions = <String>[
+      "customer_name IS NOT NULL",
+      "TRIM(customer_name) != ''",
+    ];
+    final args = <Object?>[];
+    if (start != null) {
+      conditions.add('created_at >= ?');
+      args.add(start.toIso8601String());
+    }
+    if (end != null) {
+      conditions.add('created_at <= ?');
+      args.add(end.toIso8601String());
+    }
+    return database.query(
+      'sales',
+      columns: [
+        'customer_name',
+        'COUNT(*) AS visits',
+        'SUM(total) AS total_spent',
+      ],
+      where: conditions.join(' AND '),
+      whereArgs: args,
+      groupBy: 'customer_name',
+      orderBy: 'total_spent DESC',
+      limit: limit,
+    );
+  }
+
+  Future<Map<String, Object?>> cashSummary({
+    DateTime? start,
+    DateTime? end,
+  }) async {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (start != null) {
+      where.add('created_at >= ?');
+      args.add(start.toIso8601String());
+    }
+    if (end != null) {
+      where.add('created_at <= ?');
+      args.add(end.toIso8601String());
+    }
+    final whereSql = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
+    final rows = await database.rawQuery(
+      'SELECT payment_method, COUNT(*) AS count_sales, SUM(total) AS total_amount FROM sales $whereSql GROUP BY payment_method ORDER BY total_amount DESC',
+      args,
+    );
+    final totalRows = await database.rawQuery(
+      'SELECT SUM(total) AS grand_total FROM sales $whereSql',
+      args,
+    );
+    return {
+      'payments': rows,
+      'grandTotal': (totalRows.first['grand_total'] as num?)?.toDouble() ?? 0,
+    };
+  }
+
+  Future<Map<String, Object?>> inventoryInsights() async {
+    final lowStockRows = await database.rawQuery(
+      'SELECT COUNT(*) AS low_stock FROM products WHERE stock <= min_stock',
+    );
+    final movementsRows = await database.rawQuery(
+      "SELECT COUNT(*) AS shrink_count, COALESCE(SUM(quantity), 0) AS shrink_units FROM stock_movements WHERE kind = 'merma'",
+    );
+    return {
+      'lowStock': _firstIntValue(lowStockRows) ?? 0,
+      'shrinkCount':
+          _firstIntValue([
+            {'x': movementsRows.first['shrink_count']},
+          ]) ??
+          0,
+      'shrinkUnits':
+          (movementsRows.first['shrink_units'] as num?)?.toInt() ?? 0,
+    };
+  }
+
   Future<Map<String, Object?>> dashboardStats() async {
     final now = DateTime.now();
     final startOfDay = DateTime(now.year, now.month, now.day);
@@ -651,6 +732,7 @@ class PosStore extends ChangeNotifier {
     final activeOrdersRows = await database.rawQuery(
       "SELECT COUNT(*) AS active_orders FROM orders WHERE status != 'Entregado'",
     );
+    final todayCash = await cashSummary(start: startOfDay, end: endOfDay);
     return {
       'salesToday': salesToday,
       'salesTodayCount': salesTodayCount,
@@ -658,6 +740,7 @@ class PosStore extends ChangeNotifier {
           (inventoryRows.first['inventory_value'] as num?)?.toDouble() ?? 0,
       'lowStock': _firstIntValue(lowStockRows) ?? 0,
       'activeOrders': _firstIntValue(activeOrdersRows) ?? 0,
+      'cashToday': todayCash,
     };
   }
 
