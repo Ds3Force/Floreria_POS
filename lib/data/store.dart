@@ -8,6 +8,26 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'models.dart';
 
+class StockMovement {
+  const StockMovement({
+    required this.id,
+    required this.productId,
+    required this.productName,
+    required this.kind,
+    required this.quantity,
+    required this.note,
+    required this.createdAt,
+  });
+
+  final int id;
+  final String productId;
+  final String productName;
+  final String kind;
+  final int quantity;
+  final String note;
+  final DateTime createdAt;
+}
+
 class PosStore extends ChangeNotifier {
   PosStore({
     required this.database,
@@ -37,7 +57,7 @@ class PosStore extends ChangeNotifier {
     final database = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onCreate: (db, version) async {
           await _createSchema(db);
           await _seedDefaultsIfEmpty(db);
@@ -50,6 +70,11 @@ class PosStore extends ChangeNotifier {
           }
           if (oldVersion < 3) {
             await _ensureSalesCustomerColumn(db);
+          }
+          if (oldVersion < 4) {
+            await db.execute(
+              'CREATE TABLE IF NOT EXISTS stock_movements (id INTEGER PRIMARY KEY AUTOINCREMENT, product_id TEXT NOT NULL, product_name TEXT NOT NULL, kind TEXT NOT NULL, quantity INTEGER NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL)',
+            );
           }
           await _seedDefaultsIfEmpty(db);
         },
@@ -85,6 +110,9 @@ class PosStore extends ChangeNotifier {
     );
     await db.execute(
       'CREATE TABLE IF NOT EXISTS sale_items (id INTEGER PRIMARY KEY AUTOINCREMENT, sale_id TEXT NOT NULL, product_id TEXT NOT NULL, name TEXT NOT NULL, quantity INTEGER NOT NULL, price REAL NOT NULL, FOREIGN KEY (sale_id) REFERENCES sales(id) ON DELETE CASCADE)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS stock_movements (id INTEGER PRIMARY KEY AUTOINCREMENT, product_id TEXT NOT NULL, product_name TEXT NOT NULL, kind TEXT NOT NULL, quantity INTEGER NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL)',
     );
   }
 
@@ -332,6 +360,55 @@ class PosStore extends ChangeNotifier {
         .toList();
   }
 
+  Future<List<StockMovement>> stockMovements({int limit = 30}) async {
+    final rows = await database.query(
+      'stock_movements',
+      orderBy: 'created_at DESC',
+      limit: limit,
+    );
+    return rows
+        .map(
+          (r) => StockMovement(
+            id: r['id'] as int,
+            productId: r['product_id'] as String,
+            productName: r['product_name'] as String,
+            kind: r['kind'] as String,
+            quantity: r['quantity'] as int,
+            note: r['note'] as String,
+            createdAt: DateTime.parse(r['created_at'] as String),
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> adjustStock({
+    required Product product,
+    required int quantity,
+    required String kind,
+    required String note,
+  }) async {
+    await database.transaction((txn) async {
+      final delta = kind == 'salida' || kind == 'merma' ? -quantity : quantity;
+      final newStock = (product.stock + delta).clamp(0, 999999);
+      await txn.update(
+        'products',
+        {'stock': newStock},
+        where: 'id = ?',
+        whereArgs: [product.id],
+      );
+      await txn.insert('stock_movements', {
+        'product_id': product.id,
+        'product_name': product.name,
+        'kind': kind,
+        'quantity': quantity,
+        'note': note,
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    });
+    await _reloadAll();
+    notifyListeners();
+  }
+
   Future<void> _reloadAll() async {
     products
       ..clear()
@@ -445,12 +522,23 @@ class PosStore extends ChangeNotifier {
         );
         if (rows.isNotEmpty) {
           final stock = rows.first['stock'] as int;
+          final newStock = (stock - item.quantity).clamp(0, 99999);
           await txn.update(
             'products',
-            {'stock': (stock - item.quantity).clamp(0, 99999)},
+            {'stock': newStock},
             where: 'id = ?',
             whereArgs: [item.productId],
           );
+          await txn.insert('stock_movements', {
+            'product_id': item.productId,
+            'product_name': item.name,
+            'kind': 'venta',
+            'quantity': item.quantity,
+            'note': customerName?.isNotEmpty == true
+                ? 'Venta a $customerName'
+                : 'Venta general',
+            'created_at': DateTime.now().toIso8601String(),
+          });
         }
       }
       final subtotal = items.fold<double>(0, (sum, item) => sum + item.total);
@@ -584,22 +672,24 @@ class PosStore extends ChangeNotifier {
     final subtotal = items.fold<double>(0, (sum, item) => sum + item.total);
     final total = (subtotal - discount).clamp(0, 9999999);
     final lines = <String>[
-      'FLORERÍA POS',
-      '========================',
-      when.toString(),
+      '        FLORERÍA POS        ',
+      '============================',
+      'Fecha: ${when.day.toString().padLeft(2, '0')}/${when.month.toString().padLeft(2, '0')}/${when.year} ${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}',
       if (customerName != null && customerName.trim().isNotEmpty)
         'Cliente: $customerName',
-      '------------------------',
-      ...items.map(
-        (item) =>
-            '${item.name} x${item.quantity}  ${item.total.toStringAsFixed(2)}',
+      '----------------------------',
+      ...items.expand(
+        (item) => [
+          item.name,
+          '  ${item.quantity} x ${item.price.toStringAsFixed(2)} = ${item.total.toStringAsFixed(2)}',
+        ],
       ),
-      '------------------------',
-      'Subtotal: ${subtotal.toStringAsFixed(2)}',
+      '----------------------------',
+      'Subtotal : ${subtotal.toStringAsFixed(2)}',
       'Descuento: ${discount.toStringAsFixed(2)}',
-      'Total: ${total.toStringAsFixed(2)}',
-      'Pago: $paymentMethod',
-      '========================',
+      'TOTAL    : ${total.toStringAsFixed(2)}',
+      'Pago     : $paymentMethod',
+      '============================',
       'Gracias por tu compra',
     ];
     return lines.join('\n');

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
+import '../../data/models.dart';
 import '../../data/store.dart';
 import '../widgets/ui_bits.dart';
 
@@ -7,68 +9,195 @@ class InventoryView extends StatelessWidget {
   const InventoryView({super.key, required this.store});
   final PosStore store;
 
+  Future<void> _showAdjustDialog(BuildContext context, Product product) async {
+    final qty = TextEditingController(text: '1');
+    final note = TextEditingController();
+    String kind = 'entrada';
+    String? error;
+
+    await showDialog(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: Text('Ajustar stock • ${product.name}'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: kind,
+                  items: const ['entrada', 'salida', 'merma']
+                      .map((k) => DropdownMenuItem(value: k, child: Text(k)))
+                      .toList(),
+                  onChanged: (value) =>
+                      setLocal(() => kind = value ?? 'entrada'),
+                  decoration: buildInput('Tipo de movimiento'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: qty,
+                  keyboardType: TextInputType.number,
+                  decoration: buildInput('Cantidad'),
+                ),
+                const SizedBox(height: 12),
+                TextField(controller: note, decoration: buildInput('Nota')),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      error!,
+                      style: const TextStyle(color: Colors.redAccent),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final amount = int.tryParse(qty.text) ?? 0;
+                if (amount <= 0) {
+                  return setLocal(
+                    () => error = 'La cantidad debe ser mayor a 0.',
+                  );
+                }
+                await store.adjustStock(
+                  product: product,
+                  quantity: amount,
+                  kind: kind,
+                  note: note.text.trim().isEmpty
+                      ? 'Ajuste manual'
+                      : note.text.trim(),
+                );
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+              },
+              child: const Text('Guardar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return buildPageScaffold(
       'Inventario',
-      'Control visual de existencias',
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            children: store.products
-                .map(
-                  (product) => Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                product.name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
+      'Control visual de existencias y movimientos',
+      FutureBuilder<List<StockMovement>>(
+        future: store.stockMovements(),
+        builder: (context, snapshot) {
+          final movements = snapshot.data ?? const <StockMovement>[];
+          return Column(
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    children: store.products
+                        .map(
+                          (product) => Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        product.name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      Text(product.category),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              Text(product.category),
-                            ],
-                          ),
-                        ),
-                        SizedBox(
-                          width: 180,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(999),
-                            child: LinearProgressIndicator(
-                              minHeight: 10,
-                              value: (product.stock / (product.minStock * 3))
-                                  .clamp(0, 1),
-                              backgroundColor: const Color(0xFFE9E3DD),
+                                SizedBox(
+                                  width: 180,
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(999),
+                                    child: LinearProgressIndicator(
+                                      minHeight: 10,
+                                      value:
+                                          (product.stock /
+                                                  (product.minStock * 3))
+                                              .clamp(0, 1),
+                                      backgroundColor: const Color(0xFFE9E3DD),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                SizedBox(
+                                  width: 80,
+                                  child: Text(
+                                    '${product.stock} pzs',
+                                    textAlign: TextAlign.end,
+                                    style: TextStyle(
+                                      color: product.stock <= product.minStock
+                                          ? Colors.redAccent
+                                          : Colors.black87,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  onPressed: () =>
+                                      _showAdjustDialog(context, product),
+                                  icon: const Icon(Icons.tune),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        SizedBox(
-                          width: 80,
-                          child: Text(
-                            '${product.stock} pzs',
-                            textAlign: TextAlign.end,
-                            style: TextStyle(
-                              color: product.stock <= product.minStock
-                                  ? Colors.redAccent
-                                  : Colors.black87,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                        )
+                        .toList(),
                   ),
-                )
-                .toList(),
-          ),
-        ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Movimientos recientes',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (movements.isEmpty)
+                        const Text('Sin movimientos registrados todavía.')
+                      else
+                        ...movements
+                            .take(12)
+                            .map(
+                              (m) => ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text('${m.productName} • ${m.kind}'),
+                                subtitle: Text(
+                                  '${m.note} • ${DateFormat('dd/MM/yyyy HH:mm').format(m.createdAt)}',
+                                ),
+                                trailing: Text('${m.quantity} pzs'),
+                              ),
+                            ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
