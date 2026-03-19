@@ -5,6 +5,8 @@ import '../data/models.dart';
 import '../data/store.dart';
 import 'dashboard/dashboard_view.dart';
 import 'sales/sales_view.dart';
+import 'products/products_view.dart';
+import 'orders/orders_view.dart';
 import 'widgets/sidebar.dart';
 import 'widgets/ui_bits.dart';
 
@@ -51,7 +53,16 @@ class _PosHomeShellState extends State<PosHomeShell> {
   Widget build(BuildContext context) {
     final pages = [
       DashboardView(store: widget.store),
-      _products(),
+      ProductsView(
+        store: widget.store,
+        productQuery: productQuery,
+        productCategoryFilter: productCategoryFilter,
+        onQueryChanged: (value) => setState(() => productQuery = value),
+        onCategoryChanged: (value) =>
+            setState(() => productCategoryFilter = value),
+        onAdd: () => _showProductDialog(),
+        onEdit: (product) => _showProductDialog(initial: product),
+      ),
       SalesView(
         store: widget.store,
         draft: draft,
@@ -65,7 +76,15 @@ class _PosHomeShellState extends State<PosHomeShell> {
             setState(() => paymentMethod = value),
         onDraftChanged: () => setState(() {}),
       ),
-      _orders(),
+      OrdersView(
+        store: widget.store,
+        orderQuery: orderQuery,
+        orderStatusFilter: orderStatusFilter,
+        onQueryChanged: (value) => setState(() => orderQuery = value),
+        onStatusChanged: (value) => setState(() => orderStatusFilter = value),
+        onAdd: () => _showOrderDialog(),
+        onEdit: (order) => _showOrderDialog(initial: order),
+      ),
       _customers(),
       _inventory(),
       _reports(),
@@ -138,200 +157,6 @@ class _PosHomeShellState extends State<PosHomeShell> {
               ],
             );
           },
-        ),
-      ),
-    );
-  }
-
-  Widget _products() {
-    final currency = NumberFormat.currency(locale: 'es_MX', symbol: r'$');
-    final categories = [
-      'Todas',
-      ...{...widget.store.products.map((p) => p.category)}.toList()..sort(),
-    ];
-    final filtered = widget.store.products.where((p) {
-      final matchesQuery =
-          productQuery.trim().isEmpty ||
-          p.name.toLowerCase().contains(productQuery.toLowerCase()) ||
-          p.category.toLowerCase().contains(productQuery.toLowerCase());
-      final matchesCategory =
-          productCategoryFilter == 'Todas' ||
-          p.category == productCategoryFilter;
-      return matchesQuery && matchesCategory;
-    }).toList();
-
-    return buildPageScaffold(
-      'Productos',
-      'CRUD completo con filtros útiles',
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      onChanged: (value) =>
-                          setState(() => productQuery = value),
-                      decoration: buildInput('Buscar producto o categoría'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    width: 220,
-                    child: DropdownButtonFormField<String>(
-                      initialValue: productCategoryFilter,
-                      items: categories
-                          .map(
-                            (c) => DropdownMenuItem(value: c, child: Text(c)),
-                          )
-                          .toList(),
-                      onChanged: (value) => setState(
-                        () => productCategoryFilter = value ?? 'Todas',
-                      ),
-                      decoration: buildInput('Categoría'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  onPressed: () => _showProductDialog(),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Agregar producto'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              ...filtered.map(
-                (product) => ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: const Color(0xFFF0E8E3),
-                    child: Icon(
-                      product.iconData,
-                      color: const Color(0xFF835B47),
-                    ),
-                  ),
-                  title: Text(product.name),
-                  subtitle: Text(
-                    '${product.category} • Stock ${product.stock} • Mín ${product.minStock}',
-                  ),
-                  trailing: Wrap(
-                    spacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(currency.format(product.price)),
-                      IconButton(
-                        onPressed: () => _showProductDialog(initial: product),
-                        icon: const Icon(Icons.edit_outlined),
-                      ),
-                      IconButton(
-                        onPressed: () => widget.store.deleteProduct(product.id),
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _orders() {
-    final currency = NumberFormat.currency(locale: 'es_MX', symbol: r'$');
-    const statuses = [
-      'Todos',
-      'Confirmado',
-      'En preparación',
-      'Listo',
-      'Entregado',
-    ];
-    final filtered = widget.store.orders.where((o) {
-      final matchesQuery =
-          orderQuery.trim().isEmpty ||
-          o.id.toLowerCase().contains(orderQuery.toLowerCase()) ||
-          o.customer.toLowerCase().contains(orderQuery.toLowerCase()) ||
-          o.description.toLowerCase().contains(orderQuery.toLowerCase()) ||
-          o.status.toLowerCase().contains(orderQuery.toLowerCase());
-      final matchesStatus =
-          orderStatusFilter == 'Todos' || o.status == orderStatusFilter;
-      return matchesQuery && matchesStatus;
-    }).toList();
-    return buildPageScaffold(
-      'Pedidos',
-      'Gestión de entregas con filtros',
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      onChanged: (value) => setState(() => orderQuery = value),
-                      decoration: buildInput('Buscar pedido, cliente o estado'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    width: 220,
-                    child: DropdownButtonFormField<String>(
-                      initialValue: orderStatusFilter,
-                      items: statuses
-                          .map(
-                            (s) => DropdownMenuItem(value: s, child: Text(s)),
-                          )
-                          .toList(),
-                      onChanged: (value) =>
-                          setState(() => orderStatusFilter = value ?? 'Todos'),
-                      decoration: buildInput('Estado'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  onPressed: widget.store.customers.isEmpty
-                      ? null
-                      : () => _showOrderDialog(),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Nuevo pedido'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              ...filtered.map(
-                (order) => ListTile(
-                  title: Text('${order.id} • ${order.customer}'),
-                  subtitle: Text(
-                    '${order.description}\n${DateFormat('dd/MM/yyyy HH:mm').format(order.deliveryDate)} • ${order.status}',
-                  ),
-                  isThreeLine: true,
-                  trailing: Wrap(
-                    spacing: 8,
-                    children: [
-                      Text(currency.format(order.total)),
-                      IconButton(
-                        onPressed: () => _showOrderDialog(initial: order),
-                        icon: const Icon(Icons.edit_outlined),
-                      ),
-                      IconButton(
-                        onPressed: () => widget.store.deleteOrder(order.id),
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
