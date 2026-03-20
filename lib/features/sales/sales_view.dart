@@ -17,6 +17,10 @@ class SalesView extends StatelessWidget {
     required this.onSelectedProductChanged,
     required this.onPaymentMethodChanged,
     required this.onDraftChanged,
+    required this.salesQuery,
+    required this.salesPaymentFilter,
+    required this.onSalesQueryChanged,
+    required this.onSalesPaymentFilterChanged,
   });
 
   final PosStore store;
@@ -28,6 +32,10 @@ class SalesView extends StatelessWidget {
   final ValueChanged<Product?> onSelectedProductChanged;
   final ValueChanged<String> onPaymentMethodChanged;
   final VoidCallback onDraftChanged;
+  final String salesQuery;
+  final String salesPaymentFilter;
+  final ValueChanged<String> onSalesQueryChanged;
+  final ValueChanged<String> onSalesPaymentFilterChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +46,18 @@ class SalesView extends StatelessWidget {
     );
     final discount = double.tryParse(discountController.text) ?? 0;
     final total = (subtotal - discount).clamp(0, 9999999);
+    final history = store.sales.where((sale) {
+      final q = salesQuery.trim().toLowerCase();
+      final matchesQuery =
+          q.isEmpty ||
+          (sale.customerName ?? '').toLowerCase().contains(q) ||
+          sale.paymentMethod.toLowerCase().contains(q) ||
+          sale.items.any((i) => i.name.toLowerCase().contains(q));
+      final matchesPayment =
+          salesPaymentFilter == 'Todos' ||
+          sale.paymentMethod == salesPaymentFilter;
+      return matchesQuery && matchesPayment;
+    }).toList();
 
     return buildPageScaffold(
       'Ventas',
@@ -139,10 +159,49 @@ class SalesView extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        if (store.sales.isEmpty)
-                          const Text('Sin ventas todavía.')
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                onChanged: onSalesQueryChanged,
+                                decoration: buildInput(
+                                  'Buscar cliente, pago o producto',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            SizedBox(
+                              width: 190,
+                              child: DropdownButtonFormField<String>(
+                                initialValue: salesPaymentFilter,
+                                items:
+                                    const [
+                                          'Todos',
+                                          'Tarjeta',
+                                          'Efectivo',
+                                          'Transferencia',
+                                        ]
+                                        .map(
+                                          (m) => DropdownMenuItem(
+                                            value: m,
+                                            child: Text(m),
+                                          ),
+                                        )
+                                        .toList(),
+                                onChanged: (value) =>
+                                    onSalesPaymentFilterChanged(
+                                      value ?? 'Todos',
+                                    ),
+                                decoration: buildInput('Pago'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (history.isEmpty)
+                          const Text('Sin ventas que coincidan.')
                         else
-                          ...store.sales
+                          ...history
                               .take(10)
                               .map(
                                 (sale) => ExpansionTile(

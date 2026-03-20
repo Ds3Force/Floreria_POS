@@ -5,9 +5,17 @@ import '../../data/models.dart';
 import '../../data/store.dart';
 import '../widgets/ui_bits.dart';
 
-class InventoryView extends StatelessWidget {
+class InventoryView extends StatefulWidget {
   const InventoryView({super.key, required this.store});
   final PosStore store;
+
+  @override
+  State<InventoryView> createState() => _InventoryViewState();
+}
+
+class _InventoryViewState extends State<InventoryView> {
+  String movementKindFilter = 'todos';
+  String movementQuery = '';
 
   Future<void> _showAdjustDialog(BuildContext context, Product product) async {
     final qty = TextEditingController(text: '1');
@@ -66,7 +74,7 @@ class InventoryView extends StatelessWidget {
                     () => error = 'La cantidad debe ser mayor a 0.',
                   );
                 }
-                await store.adjustStock(
+                await widget.store.adjustStock(
                   product: product,
                   quantity: amount,
                   kind: kind,
@@ -75,6 +83,7 @@ class InventoryView extends StatelessWidget {
                       : note.text.trim(),
                 );
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
+                setState(() {});
               },
               child: const Text('Guardar'),
             ),
@@ -90,16 +99,28 @@ class InventoryView extends StatelessWidget {
       'Inventario',
       'Control visual de existencias y movimientos',
       FutureBuilder<List<StockMovement>>(
-        future: store.stockMovements(),
+        future: widget.store.stockMovements(),
         builder: (context, snapshot) {
-          final movements = snapshot.data ?? const <StockMovement>[];
+          final allMovements = snapshot.data ?? const <StockMovement>[];
+          final movements = allMovements.where((m) {
+            final matchesKind =
+                movementKindFilter == 'todos' || m.kind == movementKindFilter;
+            final q = movementQuery.trim().toLowerCase();
+            final matchesQuery =
+                q.isEmpty ||
+                m.productName.toLowerCase().contains(q) ||
+                m.note.toLowerCase().contains(q) ||
+                m.kind.toLowerCase().contains(q);
+            return matchesKind && matchesQuery;
+          }).toList();
+
           return Column(
             children: [
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(18),
                   child: Column(
-                    children: store.products
+                    children: widget.store.products
                         .map(
                           (product) => Padding(
                             padding: const EdgeInsets.only(bottom: 12),
@@ -176,11 +197,51 @@ class InventoryView extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              onChanged: (value) =>
+                                  setState(() => movementQuery = value),
+                              decoration: buildInput(
+                                'Buscar producto, nota o tipo',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          SizedBox(
+                            width: 180,
+                            child: DropdownButtonFormField<String>(
+                              initialValue: movementKindFilter,
+                              items:
+                                  const [
+                                        'todos',
+                                        'entrada',
+                                        'salida',
+                                        'merma',
+                                        'venta',
+                                      ]
+                                      .map(
+                                        (k) => DropdownMenuItem(
+                                          value: k,
+                                          child: Text(k),
+                                        ),
+                                      )
+                                      .toList(),
+                              onChanged: (value) => setState(
+                                () => movementKindFilter = value ?? 'todos',
+                              ),
+                              decoration: buildInput('Tipo'),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
                       if (movements.isEmpty)
-                        const Text('Sin movimientos registrados todavía.')
+                        const Text('Sin movimientos que coincidan.')
                       else
                         ...movements
-                            .take(12)
+                            .take(20)
                             .map(
                               (m) => ListTile(
                                 contentPadding: EdgeInsets.zero,

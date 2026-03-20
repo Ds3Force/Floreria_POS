@@ -29,6 +29,8 @@ class _PosHomeShellState extends State<PosHomeShell> {
   String productQuery = '';
   String customerQuery = '';
   String orderQuery = '';
+  String salesQuery = '';
+  String salesPaymentFilter = 'Todos';
   String productCategoryFilter = 'Todas';
   String orderStatusFilter = 'Todos';
   final quantityController = TextEditingController(text: '1');
@@ -80,6 +82,11 @@ class _PosHomeShellState extends State<PosHomeShell> {
         onPaymentMethodChanged: (value) =>
             setState(() => paymentMethod = value),
         onDraftChanged: () => setState(() {}),
+        salesQuery: salesQuery,
+        salesPaymentFilter: salesPaymentFilter,
+        onSalesQueryChanged: (value) => setState(() => salesQuery = value),
+        onSalesPaymentFilterChanged: (value) =>
+            setState(() => salesPaymentFilter = value),
       ),
       OrdersView(
         store: widget.store,
