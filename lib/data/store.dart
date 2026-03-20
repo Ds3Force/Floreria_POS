@@ -28,6 +28,26 @@ class StockMovement {
   final DateTime createdAt;
 }
 
+class CashClosure {
+  const CashClosure({
+    required this.id,
+    required this.startAt,
+    required this.endAt,
+    required this.totalSales,
+    required this.salesCount,
+    required this.note,
+    required this.createdAt,
+  });
+
+  final int id;
+  final DateTime startAt;
+  final DateTime endAt;
+  final double totalSales;
+  final int salesCount;
+  final String note;
+  final DateTime createdAt;
+}
+
 class PosStore extends ChangeNotifier {
   PosStore({
     required this.database,
@@ -75,6 +95,9 @@ class PosStore extends ChangeNotifier {
             await db.execute(
               'CREATE TABLE IF NOT EXISTS stock_movements (id INTEGER PRIMARY KEY AUTOINCREMENT, product_id TEXT NOT NULL, product_name TEXT NOT NULL, kind TEXT NOT NULL, quantity INTEGER NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL)',
             );
+            await db.execute(
+              'CREATE TABLE IF NOT EXISTS cash_closures (id INTEGER PRIMARY KEY AUTOINCREMENT, start_at TEXT NOT NULL, end_at TEXT NOT NULL, total_sales REAL NOT NULL, sales_count INTEGER NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL)',
+            );
           }
           await _seedDefaultsIfEmpty(db);
         },
@@ -113,6 +136,9 @@ class PosStore extends ChangeNotifier {
     );
     await db.execute(
       'CREATE TABLE IF NOT EXISTS stock_movements (id INTEGER PRIMARY KEY AUTOINCREMENT, product_id TEXT NOT NULL, product_name TEXT NOT NULL, kind TEXT NOT NULL, quantity INTEGER NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS cash_closures (id INTEGER PRIMARY KEY AUTOINCREMENT, start_at TEXT NOT NULL, end_at TEXT NOT NULL, total_sales REAL NOT NULL, sales_count INTEGER NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL)',
     );
   }
 
@@ -374,6 +400,45 @@ class PosStore extends ChangeNotifier {
             productName: r['product_name'] as String,
             kind: r['kind'] as String,
             quantity: r['quantity'] as int,
+            note: r['note'] as String,
+            createdAt: DateTime.parse(r['created_at'] as String),
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> createCashClosure({
+    required DateTime start,
+    required DateTime end,
+    String note = '',
+  }) async {
+    final total = await salesTotalForRange(start: start, end: end);
+    final count = await salesCountForRange(start: start, end: end);
+    await database.insert('cash_closures', {
+      'start_at': start.toIso8601String(),
+      'end_at': end.toIso8601String(),
+      'total_sales': total,
+      'sales_count': count,
+      'note': note,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+    notifyListeners();
+  }
+
+  Future<List<CashClosure>> cashClosures({int limit = 20}) async {
+    final rows = await database.query(
+      'cash_closures',
+      orderBy: 'created_at DESC',
+      limit: limit,
+    );
+    return rows
+        .map(
+          (r) => CashClosure(
+            id: r['id'] as int,
+            startAt: DateTime.parse(r['start_at'] as String),
+            endAt: DateTime.parse(r['end_at'] as String),
+            totalSales: (r['total_sales'] as num).toDouble(),
+            salesCount: r['sales_count'] as int,
             note: r['note'] as String,
             createdAt: DateTime.parse(r['created_at'] as String),
           ),
