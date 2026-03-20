@@ -229,6 +229,7 @@ class SaleRecord {
     required this.total,
     required this.items,
     this.customerName,
+    this.reference,
   });
   final String id;
   final DateTime createdAt;
@@ -238,6 +239,7 @@ class SaleRecord {
   final double total;
   final List<CartItem> items;
   final String? customerName;
+  final String? reference;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -248,6 +250,7 @@ class SaleRecord {
     'total': total,
     'items': items.map((e) => e.toJson()).toList(),
     'customerName': customerName,
+    'reference': reference,
   };
 
   factory SaleRecord.fromJson(Map<String, dynamic> json) => SaleRecord(
@@ -261,6 +264,7 @@ class SaleRecord {
         .map((item) => CartItem.fromJson(Map<String, dynamic>.from(item)))
         .toList(),
     customerName: json['customerName'],
+    reference: json['reference'],
   );
 }
 

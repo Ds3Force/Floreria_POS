@@ -298,6 +298,7 @@ class PosStore extends ChangeNotifier {
     'subtotal': s.subtotal,
     'total': s.total,
     'customer_name': s.customerName,
+    'reference': s.reference,
   };
   static Map<String, Object?> _saleItemMap(String saleId, CartItem i) => {
     'sale_id': saleId,
@@ -381,6 +382,7 @@ class PosStore extends ChangeNotifier {
             total: (r['total'] as num).toDouble(),
             items: itemsBySale[r['id'] as String] ?? const [],
             customerName: r['customer_name'] as String?,
+            reference: r['reference'] as String?,
           ),
         )
         .toList();
@@ -815,6 +817,7 @@ class PosStore extends ChangeNotifier {
     required double discount,
     DateTime? date,
     String? customerName,
+    String? reference,
   }) {
     final when = date ?? DateTime.now();
     final subtotal = items.fold<double>(0, (sum, item) => sum + item.total);
@@ -823,6 +826,7 @@ class PosStore extends ChangeNotifier {
       '        FLORERÍA POS        ',
       '============================',
       'Fecha: ${when.day.toString().padLeft(2, '0')}/${when.month.toString().padLeft(2, '0')}/${when.year} ${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}',
+      'Folio: ${reference ?? 'PENDIENTE'}',
       if (customerName != null && customerName.trim().isNotEmpty)
         'Cliente: $customerName',
       '----------------------------',
@@ -848,6 +852,7 @@ class PosStore extends ChangeNotifier {
     required String paymentMethod,
     required double discount,
     String? customerName,
+    String? reference,
   }) async {
     final dir = await getApplicationDocumentsDirectory();
     final fileName = 'ticket-${DateTime.now().millisecondsSinceEpoch}.txt';
@@ -859,6 +864,7 @@ class PosStore extends ChangeNotifier {
         paymentMethod: paymentMethod,
         discount: discount,
         customerName: customerName,
+        reference: reference,
       ),
     );
     return filePath;

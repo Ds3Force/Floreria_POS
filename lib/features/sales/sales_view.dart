@@ -385,11 +385,14 @@ class SalesView extends StatelessWidget {
                             onPressed: draft.items.isEmpty
                                 ? null
                                 : () async {
+                                    final reference =
+                                        'PENDIENTE-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
                                     final path = await store.exportTicketToFile(
                                       items: draft.items,
                                       paymentMethod: paymentMethod,
                                       discount: discount,
                                       customerName: draft.customer?.name,
+                                      reference: reference,
                                     );
                                     if (context.mounted) {
                                       ScaffoldMessenger.of(
