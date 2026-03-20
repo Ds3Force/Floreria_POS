@@ -19,8 +19,11 @@ class SalesView extends StatelessWidget {
     required this.onDraftChanged,
     required this.salesQuery,
     required this.salesPaymentFilter,
+    required this.salesDateRange,
     required this.onSalesQueryChanged,
     required this.onSalesPaymentFilterChanged,
+    required this.onPickSalesDateRange,
+    required this.onClearSalesDateRange,
   });
 
   final PosStore store;
@@ -34,8 +37,11 @@ class SalesView extends StatelessWidget {
   final VoidCallback onDraftChanged;
   final String salesQuery;
   final String salesPaymentFilter;
+  final DateTimeRange? salesDateRange;
   final ValueChanged<String> onSalesQueryChanged;
   final ValueChanged<String> onSalesPaymentFilterChanged;
+  final Future<void> Function() onPickSalesDateRange;
+  final VoidCallback onClearSalesDateRange;
 
   @override
   Widget build(BuildContext context) {
@@ -52,11 +58,18 @@ class SalesView extends StatelessWidget {
           q.isEmpty ||
           (sale.customerName ?? '').toLowerCase().contains(q) ||
           sale.paymentMethod.toLowerCase().contains(q) ||
+          (sale.reference ?? '').toLowerCase().contains(q) ||
           sale.items.any((i) => i.name.toLowerCase().contains(q));
       final matchesPayment =
           salesPaymentFilter == 'Todos' ||
           sale.paymentMethod == salesPaymentFilter;
-      return matchesQuery && matchesPayment;
+      final matchesDate =
+          salesDateRange == null ||
+          (!sale.createdAt.isBefore(salesDateRange!.start) &&
+              !sale.createdAt.isAfter(
+                salesDateRange!.end.add(const Duration(days: 1)),
+              ));
+      return matchesQuery && matchesPayment && matchesDate;
     }).toList();
 
     return buildPageScaffold(
@@ -165,7 +178,7 @@ class SalesView extends StatelessWidget {
                               child: TextField(
                                 onChanged: onSalesQueryChanged,
                                 decoration: buildInput(
-                                  'Buscar cliente, pago o producto',
+                                  'Buscar folio, cliente, pago o producto',
                                 ),
                               ),
                             ),
@@ -198,6 +211,26 @@ class SalesView extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: onPickSalesDateRange,
+                              icon: const Icon(Icons.date_range_outlined),
+                              label: Text(
+                                salesDateRange == null
+                                    ? 'Filtrar fechas'
+                                    : '${DateFormat('dd/MM').format(salesDateRange!.start)} - ${DateFormat('dd/MM').format(salesDateRange!.end)}',
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            if (salesDateRange != null)
+                              TextButton(
+                                onPressed: onClearSalesDateRange,
+                                child: const Text('Limpiar'),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
                         if (history.isEmpty)
                           const Text('Sin ventas que coincidan.')
                         else
@@ -210,7 +243,7 @@ class SalesView extends StatelessWidget {
                                     bottom: 8,
                                   ),
                                   title: Text(
-                                    '${sale.customerName?.isNotEmpty == true ? sale.customerName! : 'Venta general'} • ${sale.paymentMethod}',
+                                    '${sale.reference ?? 'Sin folio'} • ${sale.customerName?.isNotEmpty == true ? sale.customerName! : 'Venta general'} • ${sale.paymentMethod}',
                                   ),
                                   subtitle: Text(
                                     DateFormat(
@@ -308,6 +341,7 @@ class SalesView extends StatelessWidget {
                               'dd/MM/yyyy HH:mm',
                             ).format(DateTime.now()),
                           ),
+                          Text('Folio previo: PENDIENTE'),
                           if (draft.customer != null) ...[
                             const SizedBox(height: 4),
                             Text('Cliente: ${draft.customer!.name}'),
@@ -423,6 +457,7 @@ class SalesView extends StatelessWidget {
                                 discount: discount,
                                 customerName: draft.customer?.name,
                               );
+                              onSalesQueryChanged('');
                               draft.clear();
                               onDraftChanged();
                             },

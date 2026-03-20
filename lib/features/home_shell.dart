@@ -31,6 +31,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
   String orderQuery = '';
   String salesQuery = '';
   String salesPaymentFilter = 'Todos';
+  DateTimeRange? salesDateRange;
   String productCategoryFilter = 'Todas';
   String orderStatusFilter = 'Todos';
   final quantityController = TextEditingController(text: '1');
@@ -84,9 +85,20 @@ class _PosHomeShellState extends State<PosHomeShell> {
         onDraftChanged: () => setState(() {}),
         salesQuery: salesQuery,
         salesPaymentFilter: salesPaymentFilter,
+        salesDateRange: salesDateRange,
         onSalesQueryChanged: (value) => setState(() => salesQuery = value),
         onSalesPaymentFilterChanged: (value) =>
             setState(() => salesPaymentFilter = value),
+        onPickSalesDateRange: () async {
+          final picked = await showDateRangePicker(
+            context: context,
+            firstDate: DateTime(2024),
+            lastDate: DateTime.now().add(const Duration(days: 365)),
+            initialDateRange: salesDateRange,
+          );
+          if (picked != null) setState(() => salesDateRange = picked);
+        },
+        onClearSalesDateRange: () => setState(() => salesDateRange = null),
       ),
       OrdersView(
         store: widget.store,
