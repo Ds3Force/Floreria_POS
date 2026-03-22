@@ -47,7 +47,6 @@ class Product {
     'minStock': minStock,
     'iconCodePoint': iconCodePoint,
   };
-
   factory Product.fromJson(Map<String, dynamic> json) => Product(
     id: json['id'],
     name: json['name'],
@@ -203,7 +202,6 @@ class CartItem {
     quantity: quantity ?? this.quantity,
     price: price ?? this.price,
   );
-
   Map<String, dynamic> toJson() => {
     'productId': productId,
     'name': name,
@@ -219,6 +217,32 @@ class CartItem {
   double get total => quantity * price;
 }
 
+class Cashier {
+  const Cashier({
+    required this.id,
+    required this.name,
+    this.role = 'Cajero',
+    this.active = true,
+  });
+  final String id;
+  final String name;
+  final String role;
+  final bool active;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'role': role,
+    'active': active,
+  };
+  factory Cashier.fromJson(Map<String, dynamic> json) => Cashier(
+    id: json['id'],
+    name: json['name'],
+    role: json['role'] ?? 'Cajero',
+    active: json['active'] ?? true,
+  );
+}
+
 class SaleRecord {
   const SaleRecord({
     required this.id,
@@ -230,6 +254,8 @@ class SaleRecord {
     required this.items,
     this.customerName,
     this.reference,
+    this.note,
+    this.cashierName,
   });
   final String id;
   final DateTime createdAt;
@@ -240,6 +266,8 @@ class SaleRecord {
   final List<CartItem> items;
   final String? customerName;
   final String? reference;
+  final String? note;
+  final String? cashierName;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -251,8 +279,9 @@ class SaleRecord {
     'items': items.map((e) => e.toJson()).toList(),
     'customerName': customerName,
     'reference': reference,
+    'note': note,
+    'cashierName': cashierName,
   };
-
   factory SaleRecord.fromJson(Map<String, dynamic> json) => SaleRecord(
     id: json['id'],
     createdAt: DateTime.parse(json['createdAt']),
@@ -265,12 +294,15 @@ class SaleRecord {
         .toList(),
     customerName: json['customerName'],
     reference: json['reference'],
+    note: json['note'],
+    cashierName: json['cashierName'],
   );
 }
 
 class SalesDraft {
   final List<CartItem> items = [];
   Customer? customer;
+  String note = '';
 
   void addProduct(Product product, int quantity) {
     final index = items.indexWhere((item) => item.productId == product.id);
@@ -297,5 +329,6 @@ class SalesDraft {
   void clear() {
     items.clear();
     customer = null;
+    note = '';
   }
 }
