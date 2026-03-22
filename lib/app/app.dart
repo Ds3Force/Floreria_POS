@@ -21,6 +21,7 @@ class FloreriaPosApp extends StatelessWidget {
           seedColor: const Color(0xFF6D9773),
           brightness: Brightness.dark,
         );
+
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           title: 'Florería POS',
@@ -35,6 +36,14 @@ class FloreriaPosApp extends StatelessWidget {
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
+                side: BorderSide(color: lightScheme.outlineVariant),
+              ),
+            ),
+            inputDecorationTheme: InputDecorationTheme(
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(18),
               ),
             ),
           ),
@@ -48,6 +57,14 @@ class FloreriaPosApp extends StatelessWidget {
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
+                side: BorderSide(color: darkScheme.outlineVariant),
+              ),
+            ),
+            inputDecorationTheme: InputDecorationTheme(
+              filled: true,
+              fillColor: const Color(0xFF1A1A1A),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(18),
               ),
             ),
           ),

@@ -871,68 +871,113 @@ class SalesView extends StatelessWidget {
                         decoration: buildInput('Pago'),
                       ),
                       const SizedBox(height: 16),
-                      Row(
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
                         children: [
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: draft.items.isEmpty
-                                  ? null
-                                  : () async {
-                                      final path = await store
-                                          .exportTicketToFile(
-                                            items: draft.items,
-                                            paymentMethod: paymentMethod,
-                                            discount: discount,
-                                            customerName: draft.customer?.name,
-                                            reference: previewReference,
-                                            note: draft.note.trim(),
-                                          );
-                                      if (context.mounted) {
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              'TXT exportado: $path',
-                                            ),
-                                          ),
-                                        );
-                                      }
-                                    },
-                              icon: const Icon(Icons.description_outlined),
-                              label: const Text('TXT'),
-                            ),
+                          FilledButton.icon(
+                            onPressed: draft.items.isEmpty
+                                ? null
+                                : () async {
+                                    final path = await store.exportTicketToFile(
+                                      items: draft.items,
+                                      paymentMethod: paymentMethod,
+                                      discount: discount,
+                                      customerName: draft.customer?.name,
+                                      reference: previewReference,
+                                      note: draft.note.trim(),
+                                    );
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text('TXT rápido: $path'),
+                                        ),
+                                      );
+                                    }
+                                  },
+                            icon: const Icon(Icons.description_outlined),
+                            label: const Text('TXT rápido'),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: draft.items.isEmpty
-                                  ? null
-                                  : () async {
-                                      final path = await store
-                                          .exportTicketToPdf(
-                                            items: draft.items,
-                                            paymentMethod: paymentMethod,
-                                            discount: discount,
-                                            customerName: draft.customer?.name,
-                                            reference: previewReference,
-                                            note: draft.note.trim(),
-                                          );
-                                      if (context.mounted) {
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              'PDF exportado: $path',
-                                            ),
+                          FilledButton.icon(
+                            onPressed: draft.items.isEmpty
+                                ? null
+                                : () async {
+                                    final path = await store.exportTicketToPdf(
+                                      items: draft.items,
+                                      paymentMethod: paymentMethod,
+                                      discount: discount,
+                                      customerName: draft.customer?.name,
+                                      reference: previewReference,
+                                      note: draft.note.trim(),
+                                    );
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text('PDF rápido: $path'),
+                                        ),
+                                      );
+                                    }
+                                  },
+                            icon: const Icon(Icons.picture_as_pdf_outlined),
+                            label: const Text('PDF rápido'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: draft.items.isEmpty
+                                ? null
+                                : () async {
+                                    final path = await store.saveTicketAsText(
+                                      items: draft.items,
+                                      paymentMethod: paymentMethod,
+                                      discount: discount,
+                                      customerName: draft.customer?.name,
+                                      reference: previewReference,
+                                      note: draft.note.trim(),
+                                    );
+                                    if (context.mounted && path != null) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'TXT guardado en: $path',
                                           ),
-                                        );
-                                      }
-                                    },
-                              icon: const Icon(Icons.picture_as_pdf_outlined),
-                              label: const Text('PDF'),
-                            ),
+                                        ),
+                                      );
+                                    }
+                                  },
+                            icon: const Icon(Icons.save_alt_outlined),
+                            label: const Text('Guardar TXT como'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: draft.items.isEmpty
+                                ? null
+                                : () async {
+                                    final path = await store.saveTicketAsPdf(
+                                      items: draft.items,
+                                      paymentMethod: paymentMethod,
+                                      discount: discount,
+                                      customerName: draft.customer?.name,
+                                      reference: previewReference,
+                                      note: draft.note.trim(),
+                                    );
+                                    if (context.mounted && path != null) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'PDF guardado en: $path',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
+                            icon: const Icon(Icons.save_as_outlined),
+                            label: const Text('Guardar PDF como'),
                           ),
                         ],
                       ),

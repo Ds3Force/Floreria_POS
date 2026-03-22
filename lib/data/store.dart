@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -1082,6 +1083,34 @@ class PosStore extends ChangeNotifier {
     return filePath;
   }
 
+  Future<String?> saveTicketAsText({
+    required List<CartItem> items,
+    required String paymentMethod,
+    required double discount,
+    String? customerName,
+    String? reference,
+    String? note,
+  }) async {
+    final location = await getSaveLocation(
+      suggestedName:
+          '${reference ?? 'ticket'}-${DateTime.now().millisecondsSinceEpoch}.txt',
+    );
+    if (location == null) return null;
+    final settings = await businessSettings();
+    await File(location.path).writeAsString(
+      buildTicketText(
+        items: items,
+        paymentMethod: paymentMethod,
+        discount: discount,
+        settings: settings,
+        customerName: customerName,
+        reference: reference,
+        note: note,
+      ),
+    );
+    return location.path;
+  }
+
   Future<String> exportTicketToPdf({
     required List<CartItem> items,
     required String paymentMethod,
@@ -1216,6 +1245,32 @@ class PosStore extends ChangeNotifier {
     final file = await File(filePath).create(recursive: true);
     await file.writeAsBytes(await pdf.save());
     return filePath;
+  }
+
+  Future<String?> saveTicketAsPdf({
+    required List<CartItem> items,
+    required String paymentMethod,
+    required double discount,
+    String? customerName,
+    String? reference,
+    String? note,
+  }) async {
+    final location = await getSaveLocation(
+      suggestedName:
+          '${reference ?? 'ticket'}-${DateTime.now().millisecondsSinceEpoch}.pdf',
+    );
+    if (location == null) return null;
+    final generatedPath = await exportTicketToPdf(
+      items: items,
+      paymentMethod: paymentMethod,
+      discount: discount,
+      customerName: customerName,
+      reference: reference,
+      note: note,
+    );
+    final bytes = await File(generatedPath).readAsBytes();
+    await File(location.path).writeAsBytes(bytes);
+    return location.path;
   }
 
   Future<void> close() async {

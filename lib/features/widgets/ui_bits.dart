@@ -10,7 +10,14 @@ Widget buildPageScaffold(String title, String subtitle, Widget child) {
           style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 6),
-        Text(subtitle, style: const TextStyle(color: Colors.black54)),
+        Builder(
+          builder: (context) => Text(
+            subtitle,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
         const SizedBox(height: 20),
         child,
       ],
@@ -24,21 +31,29 @@ Widget buildMetricCard(String title, String value, IconData icon) {
     child: Card(
       child: Padding(
         padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            CircleAvatar(
-              backgroundColor: const Color(0xFFE7F5EA),
-              child: Icon(icon, color: const Color(0xFF35523B)),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              value,
-              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            Text(title, style: const TextStyle(color: Colors.black54)),
-          ],
+        child: Builder(
+          builder: (context) {
+            final scheme = Theme.of(context).colorScheme;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CircleAvatar(
+                  backgroundColor: scheme.primaryContainer,
+                  child: Icon(icon, color: scheme.onPrimaryContainer),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(title, style: TextStyle(color: scheme.onSurfaceVariant)),
+              ],
+            );
+          },
         ),
       ),
     ),
@@ -72,10 +87,14 @@ InputDecoration buildInput(String label) {
   return InputDecoration(
     labelText: label,
     filled: true,
-    fillColor: const Color(0xFFF8F4EF),
-    border: OutlineInputBorder(
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
+    enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(18),
-      borderSide: BorderSide.none,
+      borderSide: const BorderSide(color: Color(0xFFD7D2CB)),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(18),
+      borderSide: const BorderSide(color: Color(0xFF6D9773), width: 1.4),
     ),
   );
 }

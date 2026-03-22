@@ -19,30 +19,36 @@ class PosSidebar extends StatelessWidget {
       (Icons.people_rounded, 'Clientes'),
       (Icons.inventory_2_rounded, 'Inventario'),
       (Icons.bar_chart_rounded, 'Reportes'),
+      (Icons.settings_rounded, 'Ajustes'),
     ];
+    final scheme = Theme.of(context).colorScheme;
 
     return Container(
       width: 260,
       margin: const EdgeInsets.all(20),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFFFCFBF8),
+        color: scheme.surface,
         borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const ListTile(
+          ListTile(
             contentPadding: EdgeInsets.zero,
             leading: CircleAvatar(
-              backgroundColor: Color(0xFFE8F0E8),
-              child: Icon(Icons.local_florist, color: Color(0xFF4A6B50)),
+              backgroundColor: scheme.primaryContainer,
+              child: Icon(
+                Icons.local_florist,
+                color: scheme.onPrimaryContainer,
+              ),
             ),
-            title: Text(
+            title: const Text(
               'Florería POS',
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
-            subtitle: Text('Más ordenada, menos caos'),
+            subtitle: const Text('Más clara, menos caos'),
           ),
           const SizedBox(height: 20),
           ...List.generate(items.length, (index) {
@@ -60,7 +66,7 @@ class PosSidebar extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: selected
-                        ? const Color(0xFF6D9773)
+                        ? scheme.primaryContainer
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(18),
                   ),
@@ -69,16 +75,16 @@ class PosSidebar extends StatelessWidget {
                       Icon(
                         item.$1,
                         color: selected
-                            ? Colors.white
-                            : const Color(0xFF53715A),
+                            ? scheme.onPrimaryContainer
+                            : scheme.primary,
                       ),
                       const SizedBox(width: 12),
                       Text(
                         item.$2,
                         style: TextStyle(
                           color: selected
-                              ? Colors.white
-                              : const Color(0xFF314235),
+                              ? scheme.onPrimaryContainer
+                              : scheme.onSurface,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -92,11 +98,12 @@ class PosSidebar extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xFFFFF1E6),
+              color: scheme.secondaryContainer,
               borderRadius: BorderRadius.circular(20),
             ),
-            child: const Text(
-              'Ahora las ventas pueden ir asociadas a cliente y los filtros ya sirven de verdad.',
+            child: Text(
+              'Ventas, tickets y filtros más claros para operar sin perderte.',
+              style: TextStyle(color: scheme.onSecondaryContainer),
             ),
           ),
         ],
