@@ -1273,6 +1273,16 @@ class PosStore extends ChangeNotifier {
     return location.path;
   }
 
+  Future<String?> backupDatabaseAs() async {
+    final location = await getSaveLocation(
+      suggestedName:
+          'floreria-pos-backup-${DateTime.now().millisecondsSinceEpoch}.db',
+    );
+    if (location == null) return null;
+    await File(database.path).copy(location.path);
+    return location.path;
+  }
+
   Future<void> close() async {
     await database.close();
   }

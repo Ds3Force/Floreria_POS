@@ -661,18 +661,17 @@ class SalesView extends StatelessWidget {
                                                       ).showSnackBar(
                                                         SnackBar(
                                                           content: Text(
-                                                            'Ticket PDF: $path',
+                                                            'PDF guardado en: $path',
                                                           ),
                                                         ),
                                                       );
                                                     }
                                                   },
                                                   icon: const Icon(
-                                                    Icons
-                                                        .picture_as_pdf_outlined,
+                                                    Icons.save_as_outlined,
                                                   ),
                                                   label: const Text(
-                                                    'Reimprimir PDF',
+                                                    'Guardar PDF',
                                                   ),
                                                 ),
                                               ],
@@ -924,60 +923,6 @@ class SalesView extends StatelessWidget {
                                   },
                             icon: const Icon(Icons.picture_as_pdf_outlined),
                             label: const Text('PDF rápido'),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: draft.items.isEmpty
-                                ? null
-                                : () async {
-                                    final path = await store.saveTicketAsText(
-                                      items: draft.items,
-                                      paymentMethod: paymentMethod,
-                                      discount: discount,
-                                      customerName: draft.customer?.name,
-                                      reference: previewReference,
-                                      note: draft.note.trim(),
-                                    );
-                                    if (context.mounted && path != null) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            'TXT guardado en: $path',
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                  },
-                            icon: const Icon(Icons.save_alt_outlined),
-                            label: const Text('Guardar TXT como'),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: draft.items.isEmpty
-                                ? null
-                                : () async {
-                                    final path = await store.saveTicketAsPdf(
-                                      items: draft.items,
-                                      paymentMethod: paymentMethod,
-                                      discount: discount,
-                                      customerName: draft.customer?.name,
-                                      reference: previewReference,
-                                      note: draft.note.trim(),
-                                    );
-                                    if (context.mounted && path != null) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            'PDF guardado en: $path',
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                  },
-                            icon: const Icon(Icons.save_as_outlined),
-                            label: const Text('Guardar PDF como'),
                           ),
                         ],
                       ),

@@ -93,31 +93,60 @@ class _SettingsViewState extends State<SettingsView> {
                         maxLines: 2,
                       ),
                       const SizedBox(height: 16),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: FilledButton.icon(
-                          onPressed: widget.store.canManageCatalog
-                              ? () async {
-                                  await widget.store.saveBusinessSettings(
-                                    name: businessName.text.trim(),
-                                    phone: businessPhone.text.trim(),
-                                    address: businessAddress.text.trim(),
-                                    ticketFooter: ticketFooter.text.trim(),
-                                  );
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Configuración guardada.',
-                                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () async {
+                                final path = await widget.store
+                                    .backupDatabaseAs();
+                                if (context.mounted && path != null) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Respaldo guardado en: $path',
                                       ),
-                                    );
-                                  }
+                                    ),
+                                  );
                                 }
-                              : null,
-                          icon: const Icon(Icons.save_outlined),
-                          label: const Text('Guardar cambios'),
-                        ),
+                              },
+                              icon: const Icon(Icons.backup_outlined),
+                              label: const Text('Respaldar base de datos'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: FilledButton.icon(
+                                onPressed: widget.store.canManageCatalog
+                                    ? () async {
+                                        await widget.store.saveBusinessSettings(
+                                          name: businessName.text.trim(),
+                                          phone: businessPhone.text.trim(),
+                                          address: businessAddress.text.trim(),
+                                          ticketFooter: ticketFooter.text
+                                              .trim(),
+                                        );
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'Configuración guardada.',
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      }
+                                    : null,
+                                icon: const Icon(Icons.save_outlined),
+                                label: const Text('Guardar cambios'),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
