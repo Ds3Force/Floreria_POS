@@ -155,7 +155,9 @@ class ReportsView extends StatelessWidget {
                     ),
                   const Spacer(),
                   FilledButton.icon(
-                    onPressed: () => _showCashClosureDialog(context),
+                    onPressed: store.canCloseCash
+                        ? () => _showCashClosureDialog(context)
+                        : null,
                     icon: const Icon(Icons.point_of_sale),
                     label: const Text('Cerrar caja'),
                   ),
@@ -342,7 +344,7 @@ class ReportsView extends StatelessWidget {
                               '${DateFormat('dd/MM/yyyy').format(c.startAt)} - ${DateFormat('dd/MM/yyyy').format(c.endAt.subtract(const Duration(seconds: 1)))}',
                             ),
                             subtitle: Text(
-                              '${c.salesCount} ventas${c.note.isNotEmpty ? ' • ${c.note}' : ''}',
+                              '${c.salesCount} ventas${c.cashierName?.isNotEmpty == true ? ' • ${c.cashierName}' : ''}${c.note.isNotEmpty ? ' • ${c.note}' : ''}',
                             ),
                             trailing: Text(currency.format(c.totalSales)),
                           ),

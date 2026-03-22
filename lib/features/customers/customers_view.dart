@@ -53,7 +53,7 @@ class CustomersView extends StatelessWidget {
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton.icon(
-                  onPressed: onAdd,
+                  onPressed: store.canManageCatalog ? onAdd : null,
                   icon: const Icon(Icons.add),
                   label: const Text('Agregar cliente'),
                 ),
@@ -71,11 +71,15 @@ class CustomersView extends StatelessWidget {
                     spacing: 8,
                     children: [
                       IconButton(
-                        onPressed: () => onEdit(customer),
+                        onPressed: store.canManageCatalog
+                            ? () => onEdit(customer)
+                            : null,
                         icon: const Icon(Icons.edit_outlined),
                       ),
                       IconButton(
-                        onPressed: () => store.deleteCustomer(customer.id),
+                        onPressed: store.canManageCatalog
+                            ? () => store.deleteCustomer(customer.id)
+                            : null,
                         icon: const Icon(Icons.delete_outline),
                       ),
                     ],

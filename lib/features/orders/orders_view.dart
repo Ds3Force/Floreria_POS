@@ -83,7 +83,10 @@ class OrdersView extends StatelessWidget {
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton.icon(
-                  onPressed: store.customers.isEmpty ? null : onAdd,
+                  onPressed:
+                      store.canManageCatalog && store.customers.isNotEmpty
+                      ? onAdd
+                      : null,
                   icon: const Icon(Icons.add),
                   label: const Text('Nuevo pedido'),
                 ),
@@ -101,11 +104,15 @@ class OrdersView extends StatelessWidget {
                     children: [
                       Text(currency.format(order.total)),
                       IconButton(
-                        onPressed: () => onEdit(order),
+                        onPressed: store.canManageCatalog
+                            ? () => onEdit(order)
+                            : null,
                         icon: const Icon(Icons.edit_outlined),
                       ),
                       IconButton(
-                        onPressed: () => store.deleteOrder(order.id),
+                        onPressed: store.canManageCatalog
+                            ? () => store.deleteOrder(order.id)
+                            : null,
                         icon: const Icon(Icons.delete_outline),
                       ),
                     ],

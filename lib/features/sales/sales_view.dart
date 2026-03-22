@@ -13,6 +13,7 @@ class SalesView extends StatelessWidget {
     required this.selectedProduct,
     required this.quantityController,
     required this.discountController,
+    required this.noteController,
     required this.paymentMethod,
     required this.onSelectedProductChanged,
     required this.onPaymentMethodChanged,
@@ -31,6 +32,7 @@ class SalesView extends StatelessWidget {
   final Product? selectedProduct;
   final TextEditingController quantityController;
   final TextEditingController discountController;
+  final TextEditingController noteController;
   final String paymentMethod;
   final ValueChanged<Product?> onSelectedProductChanged;
   final ValueChanged<String> onPaymentMethodChanged;
@@ -52,6 +54,7 @@ class SalesView extends StatelessWidget {
     );
     final discount = double.tryParse(discountController.text) ?? 0;
     final total = (subtotal - discount).clamp(0, 9999999);
+    final previewReference = 'V-PREVIA';
     final history = store.sales.where((sale) {
       final q = salesQuery.trim().toLowerCase();
       final matchesQuery =
@@ -136,6 +139,16 @@ class SalesView extends StatelessWidget {
                           controller: quantityController,
                           keyboardType: TextInputType.number,
                           decoration: buildInput('Cantidad'),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: noteController,
+                          onChanged: (value) {
+                            draft.note = value;
+                            onDraftChanged();
+                          },
+                          decoration: buildInput('Nota de la venta'),
+                          maxLines: 2,
                         ),
                         const SizedBox(height: 12),
                         OutlinedButton.icon(
@@ -252,6 +265,22 @@ class SalesView extends StatelessWidget {
                                   ),
                                   trailing: Text(currency.format(sale.total)),
                                   children: [
+                                    if (sale.note?.isNotEmpty == true)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
+                                        child: Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: Text(
+                                            'Nota: ${sale.note!}',
+                                            style: const TextStyle(
+                                              fontStyle: FontStyle.italic,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     ...sale.items.map(
                                       (item) => ListTile(
                                         dense: true,
@@ -303,8 +332,9 @@ class SalesView extends StatelessWidget {
           );
 
           final right = SizedBox(
-            width: vertical ? double.infinity : 360,
+            width: vertical ? double.infinity : 380,
             child: Card(
+              color: const Color(0xFFF7F4EF),
               child: Padding(
                 padding: const EdgeInsets.all(18),
                 child: Column(
@@ -320,59 +350,122 @@ class SalesView extends StatelessWidget {
                     const SizedBox(height: 12),
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 20,
+                      ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFAF8F5),
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: const Color(0xFFE8DED4)),
+                        border: Border.all(color: const Color(0xFFE6DED5)),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x12000000),
+                            blurRadius: 14,
+                            offset: Offset(0, 6),
+                          ),
+                        ],
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Center(
-                            child: Text(
-                              'FLORERÍA POS',
-                              style: TextStyle(fontWeight: FontWeight.w800),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  Icons.receipt_long,
+                                  size: 28,
+                                  color: Color(0xFF6D9773),
+                                ),
+                                SizedBox(height: 6),
+                                Text(
+                                  'FLORERÍA POS',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                                SizedBox(height: 2),
+                                Text('Vista previa del ticket'),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          Text(
+                          const SizedBox(height: 14),
+                          _ticketMeta(
+                            'Fecha',
                             DateFormat(
                               'dd/MM/yyyy HH:mm',
                             ).format(DateTime.now()),
                           ),
-                          Text('Folio previo: PENDIENTE'),
-                          if (draft.customer != null) ...[
-                            const SizedBox(height: 4),
-                            Text('Cliente: ${draft.customer!.name}'),
-                          ],
-                          const Divider(),
+                          _ticketMeta('Folio', previewReference),
+                          if (draft.customer != null)
+                            _ticketMeta('Cliente', draft.customer!.name),
+                          if (draft.note.trim().isNotEmpty)
+                            _ticketMeta('Nota', draft.note.trim()),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 10),
+                            child: Divider(height: 1),
+                          ),
                           if (draft.items.isEmpty)
-                            const Text('Sin artículos')
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              child: Text('Sin artículos'),
+                            )
                           else
                             ...draft.items.asMap().entries.map(
                               (e) => Padding(
-                                padding: const EdgeInsets.only(bottom: 6),
-                                child: Row(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Expanded(
-                                      child: Text(
-                                        '${e.value.name} x${e.value.quantity}',
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            e.value.name,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          onPressed: () {
+                                            draft.removeAt(e.key);
+                                            onDraftChanged();
+                                          },
+                                          icon: const Icon(
+                                            Icons.close,
+                                            size: 16,
+                                          ),
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                      ],
+                                    ),
+                                    Text(
+                                      '${e.value.quantity} x ${currency.format(e.value.price)}',
+                                      style: const TextStyle(
+                                        color: Colors.black54,
                                       ),
                                     ),
-                                    Text(currency.format(e.value.total)),
-                                    IconButton(
-                                      onPressed: () {
-                                        draft.removeAt(e.key);
-                                        onDraftChanged();
-                                      },
-                                      icon: const Icon(Icons.close, size: 16),
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: Text(
+                                        currency.format(e.value.total),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
                             ),
-                          const Divider(),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 10),
+                            child: Divider(height: 1),
+                          ),
                           buildSummaryRow(
                             'Subtotal',
                             currency.format(subtotal),
@@ -387,7 +480,7 @@ class SalesView extends StatelessWidget {
                             bold: true,
                           ),
                           const SizedBox(height: 8),
-                          Text('Pago: $paymentMethod'),
+                          _ticketMeta('Pago', paymentMethod),
                         ],
                       ),
                     ),
@@ -419,29 +512,54 @@ class SalesView extends StatelessWidget {
                             onPressed: draft.items.isEmpty
                                 ? null
                                 : () async {
-                                    final reference =
-                                        'PENDIENTE-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
                                     final path = await store.exportTicketToFile(
                                       items: draft.items,
                                       paymentMethod: paymentMethod,
                                       discount: discount,
                                       customerName: draft.customer?.name,
-                                      reference: reference,
+                                      reference: previewReference,
+                                      note: draft.note.trim(),
                                     );
                                     if (context.mounted) {
                                       ScaffoldMessenger.of(
                                         context,
                                       ).showSnackBar(
                                         SnackBar(
-                                          content: Text(
-                                            'Ticket exportado: $path',
-                                          ),
+                                          content: Text('TXT exportado: $path'),
                                         ),
                                       );
                                     }
                                   },
-                            icon: const Icon(Icons.download_outlined),
-                            label: const Text('Exportar ticket'),
+                            icon: const Icon(Icons.description_outlined),
+                            label: const Text('TXT'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: draft.items.isEmpty
+                                ? null
+                                : () async {
+                                    final path = await store.exportTicketToPdf(
+                                      items: draft.items,
+                                      paymentMethod: paymentMethod,
+                                      discount: discount,
+                                      customerName: draft.customer?.name,
+                                      reference: previewReference,
+                                      note: draft.note.trim(),
+                                    );
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text('PDF exportado: $path'),
+                                        ),
+                                      );
+                                    }
+                                  },
+                            icon: const Icon(Icons.picture_as_pdf_outlined),
+                            label: const Text('PDF'),
                           ),
                         ),
                       ],
@@ -456,8 +574,12 @@ class SalesView extends StatelessWidget {
                                 paymentMethod: paymentMethod,
                                 discount: discount,
                                 customerName: draft.customer?.name,
+                                note: draft.note.trim().isEmpty
+                                    ? null
+                                    : draft.note.trim(),
                               );
                               onSalesQueryChanged('');
+                              noteController.clear();
                               draft.clear();
                               onDraftChanged();
                             },
@@ -477,6 +599,24 @@ class SalesView extends StatelessWidget {
                   children: [left, const SizedBox(width: 16), right],
                 );
         },
+      ),
+    );
+  }
+
+  Widget _ticketMeta(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: RichText(
+        text: TextSpan(
+          style: const TextStyle(color: Colors.black87, fontSize: 13),
+          children: [
+            TextSpan(
+              text: '$label: ',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            TextSpan(text: value),
+          ],
+        ),
       ),
     );
   }

@@ -79,7 +79,7 @@ class ProductsView extends StatelessWidget {
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton.icon(
-                  onPressed: onAdd,
+                  onPressed: store.canManageCatalog ? onAdd : null,
                   icon: const Icon(Icons.add),
                   label: const Text('Agregar producto'),
                 ),
@@ -104,11 +104,15 @@ class ProductsView extends StatelessWidget {
                     children: [
                       Text(currency.format(product.price)),
                       IconButton(
-                        onPressed: () => onEdit(product),
+                        onPressed: store.canManageCatalog
+                            ? () => onEdit(product)
+                            : null,
                         icon: const Icon(Icons.edit_outlined),
                       ),
                       IconButton(
-                        onPressed: () => store.deleteProduct(product.id),
+                        onPressed: store.canManageCatalog
+                            ? () => store.deleteProduct(product.id)
+                            : null,
                         icon: const Icon(Icons.delete_outline),
                       ),
                     ],

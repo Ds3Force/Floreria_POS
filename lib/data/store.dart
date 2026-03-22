@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'models.dart';
@@ -18,7 +20,6 @@ class StockMovement {
     required this.note,
     required this.createdAt,
   });
-
   final int id;
   final String productId;
   final String productName;
@@ -37,8 +38,8 @@ class CashClosure {
     required this.salesCount,
     required this.note,
     required this.createdAt,
+    this.cashierName,
   });
-
   final int id;
   final DateTime startAt;
   final DateTime endAt;
@@ -46,15 +47,20 @@ class CashClosure {
   final int salesCount;
   final String note;
   final DateTime createdAt;
+  final String? cashierName;
 }
 
 class PosStore extends ChangeNotifier {
+  static const _defaultBusinessName = 'Florería POS';
+  static const _defaultTicketFooter = 'Gracias por tu compra';
+
   PosStore({
     required this.database,
     required this.products,
     required this.customers,
     required this.orders,
     required this.sales,
+    required this.cashiers,
   });
 
   static const _legacyTable = 'app_state';
@@ -68,6 +74,8 @@ class PosStore extends ChangeNotifier {
   final List<Customer> customers;
   final List<FlowerOrder> orders;
   final List<SaleRecord> sales;
+  final List<Cashier> cashiers;
+  String? activeCashierId;
 
   static Future<PosStore> load() async {
     sqfliteFfiInit();
@@ -77,7 +85,7 @@ class PosStore extends ChangeNotifier {
     final database = await databaseFactory.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 4,
+        version: 6,
         onCreate: (db, version) async {
           await _createSchema(db);
           await _seedDefaultsIfEmpty(db);
@@ -88,34 +96,44 @@ class PosStore extends ChangeNotifier {
             await _migrateLegacyIfNeeded(db);
             await db.execute('DROP TABLE IF EXISTS $_legacyTable');
           }
-          if (oldVersion < 3) {
-            await _ensureSalesCustomerColumn(db);
-          }
+          await _ensureSalesColumns(db);
           if (oldVersion < 4) {
             await db.execute(
               'CREATE TABLE IF NOT EXISTS stock_movements (id INTEGER PRIMARY KEY AUTOINCREMENT, product_id TEXT NOT NULL, product_name TEXT NOT NULL, kind TEXT NOT NULL, quantity INTEGER NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL)',
             );
             await db.execute(
-              'CREATE TABLE IF NOT EXISTS cash_closures (id INTEGER PRIMARY KEY AUTOINCREMENT, start_at TEXT NOT NULL, end_at TEXT NOT NULL, total_sales REAL NOT NULL, sales_count INTEGER NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL)',
+              'CREATE TABLE IF NOT EXISTS cash_closures (id INTEGER PRIMARY KEY AUTOINCREMENT, start_at TEXT NOT NULL, end_at TEXT NOT NULL, total_sales REAL NOT NULL, sales_count INTEGER NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL, cashier_name TEXT)',
             );
           }
+          if (oldVersion < 6) {
+            await db.execute(
+              'CREATE TABLE IF NOT EXISTS cashiers (id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, active INTEGER NOT NULL)',
+            );
+          }
+          await db.execute(
+            'CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+          );
           await _seedDefaultsIfEmpty(db);
         },
       ),
     );
 
     await _createSchema(database);
-    await _ensureSalesCustomerColumn(database);
+    await _ensureSalesColumns(database);
     await _migrateLegacyIfNeeded(database);
     await _seedDefaultsIfEmpty(database);
 
-    return PosStore(
+    final store = PosStore(
       database: database,
       products: await _loadProducts(database),
       customers: await _loadCustomers(database),
       orders: await _loadOrders(database),
       sales: await _loadSales(database),
+      cashiers: await _loadCashiers(database),
     );
+    final settings = await store.businessSettings();
+    store.activeCashierId = settings['active_cashier_id'];
+    return store;
   }
 
   static Future<void> _createSchema(DatabaseExecutor db) async {
@@ -129,7 +147,7 @@ class PosStore extends ChangeNotifier {
       'CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, customer TEXT NOT NULL, delivery_date TEXT NOT NULL, status TEXT NOT NULL, description TEXT NOT NULL, total REAL NOT NULL, advance_payment REAL NOT NULL)',
     );
     await db.execute(
-      'CREATE TABLE IF NOT EXISTS sales (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, payment_method TEXT NOT NULL, discount REAL NOT NULL, subtotal REAL NOT NULL, total REAL NOT NULL, customer_name TEXT)',
+      'CREATE TABLE IF NOT EXISTS sales (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, payment_method TEXT NOT NULL, discount REAL NOT NULL, subtotal REAL NOT NULL, total REAL NOT NULL, customer_name TEXT, reference TEXT, note TEXT, cashier_name TEXT)',
     );
     await db.execute(
       'CREATE TABLE IF NOT EXISTS sale_items (id INTEGER PRIMARY KEY AUTOINCREMENT, sale_id TEXT NOT NULL, product_id TEXT NOT NULL, name TEXT NOT NULL, quantity INTEGER NOT NULL, price REAL NOT NULL, FOREIGN KEY (sale_id) REFERENCES sales(id) ON DELETE CASCADE)',
@@ -138,15 +156,44 @@ class PosStore extends ChangeNotifier {
       'CREATE TABLE IF NOT EXISTS stock_movements (id INTEGER PRIMARY KEY AUTOINCREMENT, product_id TEXT NOT NULL, product_name TEXT NOT NULL, kind TEXT NOT NULL, quantity INTEGER NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL)',
     );
     await db.execute(
-      'CREATE TABLE IF NOT EXISTS cash_closures (id INTEGER PRIMARY KEY AUTOINCREMENT, start_at TEXT NOT NULL, end_at TEXT NOT NULL, total_sales REAL NOT NULL, sales_count INTEGER NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS cash_closures (id INTEGER PRIMARY KEY AUTOINCREMENT, start_at TEXT NOT NULL, end_at TEXT NOT NULL, total_sales REAL NOT NULL, sales_count INTEGER NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL, cashier_name TEXT)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS cashiers (id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, active INTEGER NOT NULL)',
     );
   }
 
-  static Future<void> _ensureSalesCustomerColumn(DatabaseExecutor db) async {
+  static Future<void> _ensureSalesColumns(DatabaseExecutor db) async {
     final columns = await db.rawQuery('PRAGMA table_info(sales)');
     final hasCustomer = columns.any((c) => c['name'] == 'customer_name');
+    final hasReference = columns.any((c) => c['name'] == 'reference');
+    final hasNote = columns.any((c) => c['name'] == 'note');
+    final hasCashier = columns.any((c) => c['name'] == 'cashier_name');
     if (!hasCustomer) {
       await db.execute('ALTER TABLE sales ADD COLUMN customer_name TEXT');
+    }
+    if (!hasReference) {
+      await db.execute('ALTER TABLE sales ADD COLUMN reference TEXT');
+    }
+    if (!hasNote) {
+      await db.execute('ALTER TABLE sales ADD COLUMN note TEXT');
+    }
+    if (!hasCashier) {
+      await db.execute('ALTER TABLE sales ADD COLUMN cashier_name TEXT');
+    }
+    final closureColumns = await db.rawQuery(
+      'PRAGMA table_info(cash_closures)',
+    );
+    final closureHasCashier = closureColumns.any(
+      (c) => c['name'] == 'cashier_name',
+    );
+    if (!closureHasCashier) {
+      await db.execute(
+        'ALTER TABLE cash_closures ADD COLUMN cashier_name TEXT',
+      );
     }
   }
 
@@ -159,18 +206,33 @@ class PosStore extends ChangeNotifier {
   static Future<void> _seedDefaultsIfEmpty(Database db) async {
     final count =
         _firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM products')) ?? 0;
-    if (count > 0) return;
-    final batch = db.batch();
-    for (final product in Product.demo) {
-      batch.insert('products', _productMap(product));
+    if (count == 0) {
+      final batch = db.batch();
+      for (final product in Product.demo) {
+        batch.insert('products', _productMap(product));
+      }
+      for (final customer in Customer.demo) {
+        batch.insert('customers', _customerMap(customer));
+      }
+      for (final order in FlowerOrder.demo) {
+        batch.insert('orders', _orderMap(order));
+      }
+      await batch.commit(noResult: true);
     }
-    for (final customer in Customer.demo) {
-      batch.insert('customers', _customerMap(customer));
+    final cashierCount =
+        _firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM cashiers')) ?? 0;
+    if (cashierCount == 0) {
+      await db.insert('cashiers', {
+        'id': 'cashier-default',
+        'name': 'Caja principal',
+        'role': 'Administrador',
+        'active': 1,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await db.insert('app_settings', {
+        'key': 'active_cashier_id',
+        'value': 'cashier-default',
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     }
-    for (final order in FlowerOrder.demo) {
-      batch.insert('orders', _orderMap(order));
-    }
-    await batch.commit(noResult: true);
   }
 
   static Future<void> _migrateLegacyIfNeeded(Database db) async {
@@ -299,6 +361,8 @@ class PosStore extends ChangeNotifier {
     'total': s.total,
     'customer_name': s.customerName,
     'reference': s.reference,
+    'note': s.note,
+    'cashier_name': s.cashierName,
   };
   static Map<String, Object?> _saleItemMap(String saleId, CartItem i) => {
     'sale_id': saleId,
@@ -356,6 +420,20 @@ class PosStore extends ChangeNotifier {
         .toList();
   }
 
+  static Future<List<Cashier>> _loadCashiers(Database db) async {
+    final rows = await db.query('cashiers', orderBy: 'name ASC');
+    return rows
+        .map(
+          (r) => Cashier(
+            id: r['id'] as String,
+            name: r['name'] as String,
+            role: r['role'] as String,
+            active: (r['active'] as int) == 1,
+          ),
+        )
+        .toList();
+  }
+
   static Future<List<SaleRecord>> _loadSales(Database db) async {
     final salesRows = await db.query('sales', orderBy: 'created_at DESC');
     final itemRows = await db.query('sale_items', orderBy: 'id ASC');
@@ -383,9 +461,91 @@ class PosStore extends ChangeNotifier {
             items: itemsBySale[r['id'] as String] ?? const [],
             customerName: r['customer_name'] as String?,
             reference: r['reference'] as String?,
+            note: r['note'] as String?,
+            cashierName: r['cashier_name'] as String?,
           ),
         )
         .toList();
+  }
+
+  Cashier? get activeCashier {
+    try {
+      return cashiers.firstWhere((c) => c.id == activeCashierId);
+    } catch (_) {
+      return cashiers.isEmpty ? null : cashiers.first;
+    }
+  }
+
+  bool get isAdmin => activeCashier?.role.toLowerCase() == 'administrador';
+  bool get canManageCatalog => isAdmin;
+  bool get canManageCashiers => isAdmin;
+  bool get canAdjustInventory => isAdmin;
+  bool get canCloseCash => isAdmin;
+
+  Future<void> setActiveCashier(String cashierId) async {
+    activeCashierId = cashierId;
+    await database.insert('app_settings', {
+      'key': 'active_cashier_id',
+      'value': cashierId,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    notifyListeners();
+  }
+
+  Future<void> addCashier(Cashier cashier) async {
+    await database.insert('cashiers', {
+      'id': cashier.id,
+      'name': cashier.name,
+      'role': cashier.role,
+      'active': cashier.active ? 1 : 0,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    cashiers
+      ..clear()
+      ..addAll(await _loadCashiers(database));
+    if (activeCashierId == null && cashiers.isNotEmpty) {
+      await setActiveCashier(cashiers.first.id);
+    }
+    notifyListeners();
+  }
+
+  Future<Map<String, String>> businessSettings() async {
+    final rows = await database.query('app_settings');
+    final map = <String, String>{
+      'business_name': _defaultBusinessName,
+      'business_phone': '',
+      'business_address': '',
+      'ticket_footer': _defaultTicketFooter,
+      'active_cashier_id': activeCashierId ?? '',
+    };
+    for (final row in rows) {
+      map[row['key'] as String] = row['value'] as String;
+    }
+    return map;
+  }
+
+  Future<void> saveBusinessSettings({
+    required String name,
+    required String phone,
+    required String address,
+    required String ticketFooter,
+  }) async {
+    final batch = database.batch();
+    final values = {
+      'business_name': name.isEmpty ? _defaultBusinessName : name,
+      'business_phone': phone,
+      'business_address': address,
+      'ticket_footer': ticketFooter.isEmpty
+          ? _defaultTicketFooter
+          : ticketFooter,
+      'active_cashier_id': activeCashierId ?? '',
+    };
+    values.forEach((key, value) {
+      batch.insert('app_settings', {
+        'key': key,
+        'value': value,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+    await batch.commit(noResult: true);
+    notifyListeners();
   }
 
   Future<List<StockMovement>> stockMovements({int limit = 30}) async {
@@ -423,6 +583,7 @@ class PosStore extends ChangeNotifier {
       'sales_count': count,
       'note': note,
       'created_at': DateTime.now().toIso8601String(),
+      'cashier_name': activeCashier?.name,
     });
     notifyListeners();
   }
@@ -443,6 +604,7 @@ class PosStore extends ChangeNotifier {
             salesCount: r['sales_count'] as int,
             note: r['note'] as String,
             createdAt: DateTime.parse(r['created_at'] as String),
+            cashierName: r['cashier_name'] as String?,
           ),
         )
         .toList();
@@ -489,6 +651,9 @@ class PosStore extends ChangeNotifier {
     sales
       ..clear()
       ..addAll(await _loadSales(database));
+    cashiers
+      ..clear()
+      ..addAll(await _loadCashiers(database));
   }
 
   Future<void> addProduct(Product product) async {
@@ -577,6 +742,7 @@ class PosStore extends ChangeNotifier {
     required String paymentMethod,
     required double discount,
     String? customerName,
+    String? note,
   }) async {
     await database.transaction((txn) async {
       for (final item in items) {
@@ -609,15 +775,21 @@ class PosStore extends ChangeNotifier {
         }
       }
       final subtotal = items.fold<double>(0, (sum, item) => sum + item.total);
+      final now = DateTime.now();
+      final reference =
+          'V-${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}-${now.millisecondsSinceEpoch.toString().substring(8)}';
       final sale = SaleRecord(
-        id: 'SALE-${DateTime.now().millisecondsSinceEpoch}',
-        createdAt: DateTime.now(),
+        id: 'SALE-${now.millisecondsSinceEpoch}',
+        createdAt: now,
         paymentMethod: paymentMethod,
         discount: discount,
         subtotal: subtotal,
         total: (subtotal - discount).clamp(0, 9999999),
         items: items.map((e) => e.copyWith()).toList(),
         customerName: customerName,
+        reference: reference,
+        note: note,
+        cashierName: activeCashier?.name,
       );
       await txn.insert(
         'sales',
@@ -815,34 +987,47 @@ class PosStore extends ChangeNotifier {
     required List<CartItem> items,
     required String paymentMethod,
     required double discount,
+    required Map<String, String> settings,
     DateTime? date,
     String? customerName,
     String? reference,
+    String? note,
   }) {
     final when = date ?? DateTime.now();
     final subtotal = items.fold<double>(0, (sum, item) => sum + item.total);
     final total = (subtotal - discount).clamp(0, 9999999);
+
+    String lineItem(CartItem item) {
+      final qtyPrice = '${item.quantity} x ${item.price.toStringAsFixed(2)}';
+      final totalText = item.total.toStringAsFixed(2);
+      return '${item.name}\n  ${qtyPrice.padRight(16)} ${totalText.padLeft(8)}';
+    }
+
+    final businessName = settings['business_name'] ?? _defaultBusinessName;
+    final footer = settings['ticket_footer'] ?? _defaultTicketFooter;
     final lines = <String>[
-      '        FLORERÍA POS        ',
-      '============================',
-      'Fecha: ${when.day.toString().padLeft(2, '0')}/${when.month.toString().padLeft(2, '0')}/${when.year} ${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}',
-      'Folio: ${reference ?? 'PENDIENTE'}',
+      '╔════════════════════════════╗',
+      '║ ${businessName.padRight(26).substring(0, 26)} ║',
+      '╚════════════════════════════╝',
+      'Fecha : ${when.day.toString().padLeft(2, '0')}/${when.month.toString().padLeft(2, '0')}/${when.year} ${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}',
+      'Folio : ${reference ?? 'PENDIENTE'}',
       if (customerName != null && customerName.trim().isNotEmpty)
         'Cliente: $customerName',
-      '----------------------------',
-      ...items.expand(
-        (item) => [
-          item.name,
-          '  ${item.quantity} x ${item.price.toStringAsFixed(2)} = ${item.total.toStringAsFixed(2)}',
-        ],
-      ),
-      '----------------------------',
-      'Subtotal : ${subtotal.toStringAsFixed(2)}',
-      'Descuento: ${discount.toStringAsFixed(2)}',
-      'TOTAL    : ${total.toStringAsFixed(2)}',
+      if (activeCashier?.name != null) 'Cajero : ${activeCashier!.name}',
+      if ((settings['business_phone'] ?? '').isNotEmpty)
+        'Tel    : ${settings['business_phone']}',
+      if ((settings['business_address'] ?? '').isNotEmpty)
+        'Dir    : ${settings['business_address']}',
+      if (note != null && note.trim().isNotEmpty) 'Nota   : $note',
+      '────────────────────────────',
+      ...items.map(lineItem),
+      '────────────────────────────',
+      'Subtotal : ${subtotal.toStringAsFixed(2).padLeft(10)}',
+      'Descuento: ${discount.toStringAsFixed(2).padLeft(10)}',
+      'TOTAL    : ${total.toStringAsFixed(2).padLeft(10)}',
       'Pago     : $paymentMethod',
-      '============================',
-      'Gracias por tu compra',
+      '────────────────────────────',
+      ' ${footer.padRight(26).substring(0, footer.length.clamp(0, 26))}',
     ];
     return lines.join('\n');
   }
@@ -853,7 +1038,9 @@ class PosStore extends ChangeNotifier {
     required double discount,
     String? customerName,
     String? reference,
+    String? note,
   }) async {
+    final settings = await businessSettings();
     final dir = await getApplicationDocumentsDirectory();
     final fileName = 'ticket-${DateTime.now().millisecondsSinceEpoch}.txt';
     final filePath = p.join(dir.path, fileName);
@@ -863,10 +1050,148 @@ class PosStore extends ChangeNotifier {
         items: items,
         paymentMethod: paymentMethod,
         discount: discount,
+        settings: settings,
         customerName: customerName,
         reference: reference,
+        note: note,
       ),
     );
+    return filePath;
+  }
+
+  Future<String> exportTicketToPdf({
+    required List<CartItem> items,
+    required String paymentMethod,
+    required double discount,
+    String? customerName,
+    String? reference,
+    String? note,
+  }) async {
+    final settings = await businessSettings();
+    final dir = await getApplicationDocumentsDirectory();
+    final fileName = 'ticket-${DateTime.now().millisecondsSinceEpoch}.pdf';
+    final filePath = p.join(dir.path, fileName);
+    final pdf = pw.Document();
+    final when = DateTime.now();
+    final subtotal = items.fold<double>(0, (sum, item) => sum + item.total);
+    final total = (subtotal - discount).clamp(0, 9999999).toDouble();
+
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(28),
+        build: (context) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              settings['business_name'] ?? _defaultBusinessName,
+              style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
+            ),
+            if ((settings['business_phone'] ?? '').isNotEmpty)
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(top: 4),
+                child: pw.Text('Tel: ${settings['business_phone']}'),
+              ),
+            if ((settings['business_address'] ?? '').isNotEmpty)
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(top: 2),
+                child: pw.Text('Dirección: ${settings['business_address']}'),
+              ),
+            pw.SizedBox(height: 16),
+            pw.Container(height: 1, color: PdfColors.grey400),
+            pw.SizedBox(height: 16),
+            pw.Text('Folio: ${reference ?? 'PENDIENTE'}'),
+            pw.Text(
+              'Fecha: ${when.day.toString().padLeft(2, '0')}/${when.month.toString().padLeft(2, '0')}/${when.year} ${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}',
+            ),
+            if (customerName != null && customerName.trim().isNotEmpty)
+              pw.Text('Cliente: $customerName'),
+            if (activeCashier?.name != null)
+              pw.Text('Cajero: ${activeCashier!.name}'),
+            if (note != null && note.trim().isNotEmpty) pw.Text('Nota: $note'),
+            pw.SizedBox(height: 18),
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey300),
+              columnWidths: {
+                0: const pw.FlexColumnWidth(4),
+                1: const pw.FlexColumnWidth(1.2),
+                2: const pw.FlexColumnWidth(1.6),
+                3: const pw.FlexColumnWidth(1.8),
+              },
+              children: [
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                  children: ['Producto', 'Cant.', 'Precio', 'Importe']
+                      .map(
+                        (label) => pw.Padding(
+                          padding: const pw.EdgeInsets.all(8),
+                          child: pw.Text(
+                            label,
+                            style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+                ...items.map(
+                  (item) => pw.TableRow(
+                    children: [
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(8),
+                        child: pw.Text(item.name),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(8),
+                        child: pw.Text('${item.quantity}'),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(8),
+                        child: pw.Text(item.price.toStringAsFixed(2)),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(8),
+                        child: pw.Text(item.total.toStringAsFixed(2)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 18),
+            pw.Align(
+              alignment: pw.Alignment.centerRight,
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text('Subtotal: ${subtotal.toStringAsFixed(2)}'),
+                  pw.Text('Descuento: ${discount.toStringAsFixed(2)}'),
+                  pw.Text(
+                    'Total: ${total.toStringAsFixed(2)}',
+                    style: pw.TextStyle(
+                      fontSize: 14,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  pw.Text('Pago: $paymentMethod'),
+                ],
+              ),
+            ),
+            pw.Spacer(),
+            pw.Container(height: 1, color: PdfColors.grey300),
+            pw.SizedBox(height: 10),
+            pw.Center(
+              child: pw.Text(
+                settings['ticket_footer'] ?? _defaultTicketFooter,
+                textAlign: pw.TextAlign.center,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final file = await File(filePath).create(recursive: true);
+    await file.writeAsBytes(await pdf.save());
     return filePath;
   }
 

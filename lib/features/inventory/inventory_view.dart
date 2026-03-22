@@ -170,8 +170,10 @@ class _InventoryViewState extends State<InventoryView> {
                                   ),
                                 ),
                                 IconButton(
-                                  onPressed: () =>
-                                      _showAdjustDialog(context, product),
+                                  onPressed: widget.store.canAdjustInventory
+                                      ? () =>
+                                            _showAdjustDialog(context, product)
+                                      : null,
                                   icon: const Icon(Icons.tune),
                                 ),
                               ],
