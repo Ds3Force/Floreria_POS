@@ -10,27 +10,50 @@ class FloreriaPosApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF6D9773),
-      brightness: Brightness.light,
-    );
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Florería POS',
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: colorScheme,
-        scaffoldBackgroundColor: const Color(0xFFF6F1EB),
-        textTheme: GoogleFonts.poppinsTextTheme(),
-        cardTheme: CardThemeData(
-          color: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
+    return AnimatedBuilder(
+      animation: store,
+      builder: (context, _) {
+        final lightScheme = ColorScheme.fromSeed(
+          seedColor: const Color(0xFF6D9773),
+          brightness: Brightness.light,
+        );
+        final darkScheme = ColorScheme.fromSeed(
+          seedColor: const Color(0xFF6D9773),
+          brightness: Brightness.dark,
+        );
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'Florería POS',
+          themeMode: store.isDarkModeEnabled ? ThemeMode.dark : ThemeMode.light,
+          theme: ThemeData(
+            useMaterial3: true,
+            colorScheme: lightScheme,
+            scaffoldBackgroundColor: const Color(0xFFF6F3EE),
+            textTheme: GoogleFonts.poppinsTextTheme(),
+            cardTheme: CardThemeData(
+              color: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+            ),
           ),
-        ),
-      ),
-      home: PosHomeShell(store: store),
+          darkTheme: ThemeData(
+            useMaterial3: true,
+            colorScheme: darkScheme,
+            scaffoldBackgroundColor: const Color(0xFF121212),
+            textTheme: GoogleFonts.poppinsTextTheme(ThemeData.dark().textTheme),
+            cardTheme: CardThemeData(
+              color: const Color(0xFF1E1E1E),
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+            ),
+          ),
+          home: PosHomeShell(store: store),
+        );
+      },
     );
   }
 }

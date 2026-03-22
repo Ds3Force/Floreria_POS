@@ -12,6 +12,7 @@ import 'orders/orders_view.dart';
 import 'products/products_view.dart';
 import 'reports/reports_view.dart';
 import 'sales/sales_view.dart';
+import 'settings/settings_view.dart';
 import 'widgets/sidebar.dart';
 
 class PosHomeShell extends StatefulWidget {
@@ -21,6 +22,8 @@ class PosHomeShell extends StatefulWidget {
   @override
   State<PosHomeShell> createState() => _PosHomeShellState();
 }
+
+enum SalesQuickRange { all, today, week, month }
 
 class _PosHomeShellState extends State<PosHomeShell> {
   int selectedIndex = 0;
@@ -32,10 +35,12 @@ class _PosHomeShellState extends State<PosHomeShell> {
   String salesQuery = '';
   String salesPaymentFilter = 'Todos';
   DateTimeRange? salesDateRange;
+  SalesQuickRange salesQuickRange = SalesQuickRange.all;
   String productCategoryFilter = 'Todas';
   String orderStatusFilter = 'Todos';
   final quantityController = TextEditingController(text: '1');
   final discountController = TextEditingController(text: '0');
+  final noteController = TextEditingController();
   String paymentMethod = 'Tarjeta';
   DateTimeRange? reportRange;
 
@@ -51,6 +56,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
     widget.store.removeListener(_refresh);
     quantityController.dispose();
     discountController.dispose();
+    noteController.dispose();
     super.dispose();
   }
 
@@ -77,6 +83,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
         selectedProduct: selectedProduct,
         quantityController: quantityController,
         discountController: discountController,
+        noteController: noteController,
         paymentMethod: paymentMethod,
         onSelectedProductChanged: (value) =>
             setState(() => selectedProduct = value),
@@ -96,9 +103,45 @@ class _PosHomeShellState extends State<PosHomeShell> {
             lastDate: DateTime.now().add(const Duration(days: 365)),
             initialDateRange: salesDateRange,
           );
-          if (picked != null) setState(() => salesDateRange = picked);
+          if (picked != null) {
+            setState(() {
+              salesDateRange = picked;
+              salesQuickRange = SalesQuickRange.all;
+            });
+          }
         },
-        onClearSalesDateRange: () => setState(() => salesDateRange = null),
+        onClearSalesDateRange: () => setState(() {
+          salesDateRange = null;
+          salesQuickRange = SalesQuickRange.all;
+        }),
+        quickRange: salesQuickRange.name,
+        onQuickRangeChanged: (value) {
+          final now = DateTime.now();
+          setState(() {
+            salesQuickRange = SalesQuickRange.values.firstWhere(
+              (e) => e.name == value,
+              orElse: () => SalesQuickRange.all,
+            );
+            if (salesQuickRange == SalesQuickRange.all) {
+              salesDateRange = null;
+            } else if (salesQuickRange == SalesQuickRange.today) {
+              salesDateRange = DateTimeRange(
+                start: DateTime(now.year, now.month, now.day),
+                end: DateTime(now.year, now.month, now.day),
+              );
+            } else if (salesQuickRange == SalesQuickRange.week) {
+              final start = DateTime(
+                now.year,
+                now.month,
+                now.day,
+              ).subtract(Duration(days: now.weekday - 1));
+              salesDateRange = DateTimeRange(start: start, end: now);
+            } else {
+              final start = DateTime(now.year, now.month, 1);
+              salesDateRange = DateTimeRange(start: start, end: now);
+            }
+          });
+        },
       ),
       OrdersView(
         store: widget.store,
@@ -133,6 +176,7 @@ class _PosHomeShellState extends State<PosHomeShell> {
         },
         onClearRange: () => setState(() => reportRange = null),
       ),
+      SettingsView(store: widget.store),
     ];
 
     return Scaffold(
@@ -181,6 +225,10 @@ class _PosHomeShellState extends State<PosHomeShell> {
                       NavigationDestination(
                         icon: Icon(Icons.bar_chart_outlined),
                         label: 'Reportes',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.settings_outlined),
+                        label: 'Ajustes',
                       ),
                     ],
                   ),

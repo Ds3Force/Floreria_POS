@@ -25,6 +25,8 @@ class SalesView extends StatelessWidget {
     required this.onSalesPaymentFilterChanged,
     required this.onPickSalesDateRange,
     required this.onClearSalesDateRange,
+    required this.quickRange,
+    required this.onQuickRangeChanged,
   });
 
   final PosStore store;
@@ -44,6 +46,8 @@ class SalesView extends StatelessWidget {
   final ValueChanged<String> onSalesPaymentFilterChanged;
   final Future<void> Function() onPickSalesDateRange;
   final VoidCallback onClearSalesDateRange;
+  final String quickRange;
+  final ValueChanged<String> onQuickRangeChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -154,7 +158,11 @@ class SalesView extends StatelessWidget {
                                   (p) => DropdownMenuItem(
                                     value: p,
                                     child: Text(
-                                      '${p.name} • ${currency.format(p.price)} • Stock ${p.stock}',
+                                      '${p.name} • ${currency.format(p.price)} • ${p.stock <= 0
+                                          ? 'SIN STOCK'
+                                          : p.stock <= p.minStock
+                                          ? 'STOCK BAJO: ${p.stock}'
+                                          : 'Stock ${p.stock}'}',
                                     ),
                                   ),
                                 )
@@ -452,18 +460,39 @@ class SalesView extends StatelessWidget {
                             ],
                           ),
                           const SizedBox(height: 12),
-                          Row(
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
                             children: [
+                              ChoiceChip(
+                                label: const Text('Todo'),
+                                selected: quickRange == 'all',
+                                onSelected: (_) => onQuickRangeChanged('all'),
+                              ),
+                              ChoiceChip(
+                                label: const Text('Hoy'),
+                                selected: quickRange == 'today',
+                                onSelected: (_) => onQuickRangeChanged('today'),
+                              ),
+                              ChoiceChip(
+                                label: const Text('Semana'),
+                                selected: quickRange == 'week',
+                                onSelected: (_) => onQuickRangeChanged('week'),
+                              ),
+                              ChoiceChip(
+                                label: const Text('Mes'),
+                                selected: quickRange == 'month',
+                                onSelected: (_) => onQuickRangeChanged('month'),
+                              ),
                               OutlinedButton.icon(
                                 onPressed: onPickSalesDateRange,
                                 icon: const Icon(Icons.date_range_outlined),
                                 label: Text(
                                   salesDateRange == null
-                                      ? 'Filtrar fechas'
+                                      ? 'Rango manual'
                                       : '${DateFormat('dd/MM').format(salesDateRange!.start)} - ${DateFormat('dd/MM').format(salesDateRange!.end)}',
                                 ),
                               ),
-                              const SizedBox(width: 8),
                               if (salesDateRange != null)
                                 TextButton(
                                   onPressed: onClearSalesDateRange,

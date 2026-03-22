@@ -141,6 +141,7 @@ class PosStore extends ChangeNotifier {
     );
     final settings = await store.businessSettings();
     store.activeCashierId = settings['active_cashier_id'];
+    store._themeMode = settings['theme_mode'] == 'dark' ? 'dark' : 'light';
     return store;
   }
 
@@ -523,11 +524,24 @@ class PosStore extends ChangeNotifier {
       'business_address': '',
       'ticket_footer': _defaultTicketFooter,
       'active_cashier_id': activeCashierId ?? '',
+      'theme_mode': 'light',
     };
     for (final row in rows) {
       map[row['key'] as String] = row['value'] as String;
     }
     return map;
+  }
+
+  String _themeMode = 'light';
+  bool get isDarkModeEnabled => _themeMode == 'dark';
+
+  Future<void> setDarkMode(bool enabled) async {
+    _themeMode = enabled ? 'dark' : 'light';
+    await database.insert('app_settings', {
+      'key': 'theme_mode',
+      'value': _themeMode,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    notifyListeners();
   }
 
   Future<void> saveBusinessSettings({
@@ -545,6 +559,7 @@ class PosStore extends ChangeNotifier {
           ? _defaultTicketFooter
           : ticketFooter,
       'active_cashier_id': activeCashierId ?? '',
+      'theme_mode': _themeMode,
     };
     values.forEach((key, value) {
       batch.insert('app_settings', {

@@ -21,6 +21,7 @@ class _SettingsViewState extends State<SettingsView> {
   final cashierRole = TextEditingController(text: 'Cajero');
   bool loaded = false;
   String? activeCashierId;
+  bool darkMode = false;
 
   @override
   void dispose() {
@@ -45,6 +46,7 @@ class _SettingsViewState extends State<SettingsView> {
           businessAddress.text = settings['business_address'] ?? '';
           ticketFooter.text = settings['ticket_footer'] ?? '';
           activeCashierId = settings['active_cashier_id'];
+          darkMode = settings['theme_mode'] == 'dark';
           loaded = true;
         }
 
