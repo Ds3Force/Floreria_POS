@@ -655,6 +655,7 @@ class SalesView extends StatelessWidget {
                                                               sale.reference,
                                                           note: sale.note,
                                                         );
+                                                    await store.openPath(path);
                                                     if (context.mounted) {
                                                       ScaffoldMessenger.of(
                                                         context,
@@ -886,6 +887,7 @@ class SalesView extends StatelessWidget {
                                       reference: previewReference,
                                       note: draft.note.trim(),
                                     );
+                                    await store.openPath(path);
                                     if (context.mounted) {
                                       ScaffoldMessenger.of(
                                         context,

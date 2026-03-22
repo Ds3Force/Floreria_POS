@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
@@ -1305,6 +1306,10 @@ class PosStore extends ChangeNotifier {
     await database.close();
     await File(file.path).copy(targetPath);
     return targetPath;
+  }
+
+  Future<void> openPath(String path) async {
+    await OpenFilex.open(path);
   }
 
   Future<void> close() async {

@@ -25,6 +25,27 @@ class ProductsView extends StatelessWidget {
   final VoidCallback onAdd;
   final ValueChanged<Product> onEdit;
 
+  Future<bool> _confirmDelete(BuildContext context, Product product) async {
+    return await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Eliminar producto'),
+            content: Text('¿Seguro que quieres eliminar ${product.name}?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Eliminar'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final currency = NumberFormat.currency(locale: 'es_MX', symbol: r'$');
@@ -159,7 +180,15 @@ class ProductsView extends StatelessWidget {
                           ),
                           IconButton(
                             onPressed: store.canManageCatalog
-                                ? () => store.deleteProduct(product.id)
+                                ? () async {
+                                    final ok = await _confirmDelete(
+                                      context,
+                                      product,
+                                    );
+                                    if (ok) {
+                                      await store.deleteProduct(product.id);
+                                    }
+                                  }
                                 : null,
                             tooltip: 'Eliminar',
                             icon: const Icon(Icons.delete_outline),
