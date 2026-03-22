@@ -55,6 +55,18 @@ class SalesView extends StatelessWidget {
     final discount = double.tryParse(discountController.text) ?? 0;
     final total = (subtotal - discount).clamp(0, 9999999);
     const previewReference = 'V-PREVIA';
+    final selectedCustomer = draft.customer == null
+        ? null
+        : store.customers.cast<Customer?>().firstWhere(
+            (c) => c?.id == draft.customer?.id,
+            orElse: () => null,
+          );
+    final selectedProductValue = selectedProduct == null
+        ? null
+        : store.products.cast<Product?>().firstWhere(
+            (p) => p?.id == selectedProduct?.id,
+            orElse: () => null,
+          );
 
     final history = store.sales.where((sale) {
       final q = salesQuery.trim().toLowerCase();
@@ -114,7 +126,7 @@ class SalesView extends StatelessWidget {
                           ),
                           const SizedBox(height: 12),
                           DropdownButtonFormField<Customer?>(
-                            initialValue: draft.customer,
+                            initialValue: selectedCustomer,
                             items: [
                               const DropdownMenuItem<Customer?>(
                                 value: null,
@@ -135,7 +147,7 @@ class SalesView extends StatelessWidget {
                           ),
                           const SizedBox(height: 12),
                           DropdownButtonFormField<Product>(
-                            initialValue: selectedProduct,
+                            initialValue: selectedProductValue,
                             items: store.products
                                 .map(
                                   (p) => DropdownMenuItem(
