@@ -10,6 +10,14 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'models.dart';
 
+class SaleValidationException implements Exception {
+  const SaleValidationException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 class StockMovement {
   const StockMovement({
     required this.id,

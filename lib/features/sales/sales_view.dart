@@ -55,6 +55,7 @@ class SalesView extends StatelessWidget {
     final discount = double.tryParse(discountController.text) ?? 0;
     final total = (subtotal - discount).clamp(0, 9999999);
     const previewReference = 'V-PREVIA';
+
     final selectedCustomer = draft.customer == null
         ? null
         : store.customers.cast<Customer?>().firstWhere(
@@ -179,16 +180,62 @@ class SalesView extends StatelessWidget {
                           ),
                           const SizedBox(height: 12),
                           OutlinedButton.icon(
-                            onPressed: selectedProduct == null
+                            onPressed: selectedProductValue == null
                                 ? null
                                 : () {
                                     final qty =
                                         int.tryParse(quantityController.text) ??
                                         1;
-                                    if (qty > 0) {
-                                      draft.addProduct(selectedProduct!, qty);
-                                      onDraftChanged();
+                                    if (qty <= 0) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'La cantidad debe ser mayor a 0.',
+                                          ),
+                                        ),
+                                      );
+                                      return;
                                     }
+                                    final alreadyInCart = draft.items
+                                        .where(
+                                          (item) =>
+                                              item.productId ==
+                                              selectedProductValue.id,
+                                        )
+                                        .fold<int>(
+                                          0,
+                                          (sum, item) => sum + item.quantity,
+                                        );
+                                    final requestedTotal = alreadyInCart + qty;
+                                    if (selectedProductValue.stock <= 0) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Sin stock disponible para ${selectedProductValue.name}.',
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    if (requestedTotal >
+                                        selectedProductValue.stock) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Stock insuficiente para ${selectedProductValue.name}. Disponible: ${selectedProductValue.stock}, en carrito + solicitado: $requestedTotal.',
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    draft.addProduct(selectedProductValue, qty);
+                                    onDraftChanged();
                                   },
                             icon: const Icon(Icons.add_shopping_cart),
                             label: const Text('Agregar'),
@@ -266,6 +313,18 @@ class SalesView extends StatelessWidget {
                                             spacing: 8,
                                             runSpacing: 8,
                                             children: [
+                                              OutlinedButton.icon(
+                                                onPressed: () =>
+                                                    _showTicketDialog(
+                                                      context,
+                                                      sale,
+                                                      currency,
+                                                    ),
+                                                icon: const Icon(
+                                                  Icons.receipt_long_outlined,
+                                                ),
+                                                label: const Text('Ver ticket'),
+                                              ),
                                               OutlinedButton.icon(
                                                 onPressed: () async {
                                                   final path = await store
@@ -504,6 +563,20 @@ class SalesView extends StatelessWidget {
                                               spacing: 8,
                                               runSpacing: 8,
                                               children: [
+                                                OutlinedButton.icon(
+                                                  onPressed: () =>
+                                                      _showTicketDialog(
+                                                        context,
+                                                        sale,
+                                                        currency,
+                                                      ),
+                                                  icon: const Icon(
+                                                    Icons.receipt_long_outlined,
+                                                  ),
+                                                  label: const Text(
+                                                    'Ver ticket',
+                                                  ),
+                                                ),
                                                 OutlinedButton.icon(
                                                   onPressed: () async {
                                                     final path = await store
@@ -839,27 +912,35 @@ class SalesView extends StatelessWidget {
                         onPressed: draft.items.isEmpty
                             ? null
                             : () async {
-                                await store.registerSale(
-                                  items: List<CartItem>.from(draft.items),
-                                  paymentMethod: paymentMethod,
-                                  discount: discount,
-                                  customerName: draft.customer?.name,
-                                  note: draft.note.trim().isEmpty
-                                      ? null
-                                      : draft.note.trim(),
-                                );
-                                onSalesQueryChanged('');
-                                noteController.clear();
-                                draft.clear();
-                                onDraftChanged();
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Venta registrada correctamente.',
-                                      ),
-                                    ),
+                                try {
+                                  await store.registerSale(
+                                    items: List<CartItem>.from(draft.items),
+                                    paymentMethod: paymentMethod,
+                                    discount: discount,
+                                    customerName: draft.customer?.name,
+                                    note: draft.note.trim().isEmpty
+                                        ? null
+                                        : draft.note.trim(),
                                   );
+                                  onSalesQueryChanged('');
+                                  noteController.clear();
+                                  draft.clear();
+                                  onDraftChanged();
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Venta registrada correctamente.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                } on SaleValidationException catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(e.message)),
+                                    );
+                                  }
                                 }
                               },
                         icon: const Icon(Icons.check_circle_outline),
@@ -897,6 +978,74 @@ class SalesView extends StatelessWidget {
             TextSpan(text: value),
           ],
         ),
+      ),
+    );
+  }
+
+  Future<void> _showTicketDialog(
+    BuildContext context,
+    SaleRecord sale,
+    NumberFormat currency,
+  ) async {
+    await showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(sale.reference ?? 'Ticket'),
+        content: SizedBox(
+          width: 460,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _ticketMeta(
+                  'Fecha',
+                  DateFormat('dd/MM/yyyy HH:mm').format(sale.createdAt),
+                ),
+                _ticketMeta(
+                  'Cliente',
+                  sale.customerName?.isNotEmpty == true
+                      ? sale.customerName!
+                      : 'Venta general',
+                ),
+                _ticketMeta('Pago', sale.paymentMethod),
+                if (sale.cashierName?.isNotEmpty == true)
+                  _ticketMeta('Cajero', sale.cashierName!),
+                if (sale.note?.isNotEmpty == true)
+                  _ticketMeta('Nota', sale.note!),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 10),
+                  child: Divider(height: 1),
+                ),
+                ...sale.items.map(
+                  (item) => ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(item.name),
+                    subtitle: Text(
+                      '${item.quantity} x ${currency.format(item.price)}',
+                    ),
+                    trailing: Text(currency.format(item.total)),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                buildSummaryRow('Subtotal', currency.format(sale.subtotal)),
+                buildSummaryRow('Descuento', currency.format(sale.discount)),
+                buildSummaryRow(
+                  'Total',
+                  currency.format(sale.total),
+                  bold: true,
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cerrar'),
+          ),
+        ],
       ),
     );
   }
