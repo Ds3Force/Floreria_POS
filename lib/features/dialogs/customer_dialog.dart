@@ -20,6 +20,7 @@ Future<void> showCustomerDialog(
     builder: (dialogContext) => StatefulBuilder(
       builder: (context, setLocal) => AlertDialog(
         title: Text(initial == null ? 'Nuevo cliente' : 'Editar cliente'),
+        contentPadding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
         content: SizedBox(
           width: 420,
           child: Column(

@@ -31,6 +31,7 @@ Future<void> showOrderDialog(
     builder: (dialogContext) => StatefulBuilder(
       builder: (context, setLocal) => AlertDialog(
         title: Text(initial == null ? 'Nuevo pedido' : 'Editar pedido'),
+        contentPadding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
         content: SizedBox(
           width: 460,
           child: Column(

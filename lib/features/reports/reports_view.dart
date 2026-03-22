@@ -132,7 +132,7 @@ class ReportsView extends StatelessWidget {
 
         return buildPageScaffold(
           'Reportes',
-          'Resumen con filtro por fecha',
+          'Indicadores útiles para revisar ventas, caja e inventario',
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -192,12 +192,10 @@ class ReportsView extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      buildSectionHeader(
+                        context,
                         'Productos más vendidos',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
+                        'Top de productos según las ventas dentro del rango filtrado.',
                       ),
                       const SizedBox(height: 12),
                       if (topItems.isEmpty)
@@ -211,8 +209,11 @@ class ReportsView extends StatelessWidget {
                                 title: Text(
                                   (e['name'] as String?) ?? 'Sin nombre',
                                 ),
-                                trailing: Text(
+                                trailing: buildStatusChip(
+                                  context,
                                   '${((e['quantity'] as num?)?.toInt() ?? 0)} pzs',
+                                  background: const Color(0xFFE8F7EC),
+                                  foreground: const Color(0xFF215732),
                                 ),
                               ),
                             ),
@@ -221,22 +222,22 @@ class ReportsView extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Wrap(
+                spacing: 16,
+                runSpacing: 16,
                 children: [
-                  Expanded(
+                  SizedBox(
+                    width: 520,
                     child: Card(
                       child: Padding(
                         padding: const EdgeInsets.all(18),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            buildSectionHeader(
+                              context,
                               'Top clientes',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                              ),
+                              'Clientes con más compras o monto acumulado.',
                             ),
                             const SizedBox(height: 12),
                             if (topCustomers.isEmpty)
@@ -259,6 +260,9 @@ class ReportsView extends StatelessWidget {
                                       (c['total_spent'] as num?)?.toDouble() ??
                                           0,
                                     ),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -267,20 +271,18 @@ class ReportsView extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
+                  SizedBox(
+                    width: 520,
                     child: Card(
                       child: Padding(
                         padding: const EdgeInsets.all(18),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            buildSectionHeader(
+                              context,
                               'Caja e inventario',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                              ),
+                              'Desglose rápido de ingresos, alertas y mermas.',
                             ),
                             const SizedBox(height: 12),
                             buildSummaryRow(
@@ -326,12 +328,10 @@ class ReportsView extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      buildSectionHeader(
+                        context,
                         'Historial de cortes',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
+                        'Revisa cierres anteriores con total y nota.',
                       ),
                       const SizedBox(height: 12),
                       if (closures.isEmpty)
@@ -344,9 +344,14 @@ class ReportsView extends StatelessWidget {
                               '${DateFormat('dd/MM/yyyy').format(c.startAt)} - ${DateFormat('dd/MM/yyyy').format(c.endAt.subtract(const Duration(seconds: 1)))}',
                             ),
                             subtitle: Text(
-                              '${c.salesCount} ventas${c.cashierName?.isNotEmpty == true ? ' • ${c.cashierName}' : ''}${c.note.isNotEmpty ? ' • ${c.note}' : ''}',
+                              '${c.salesCount} ventas • ${c.note.isEmpty ? 'Sin nota' : c.note}${c.cashierName?.isNotEmpty == true ? ' • ${c.cashierName}' : ''}',
                             ),
-                            trailing: Text(currency.format(c.totalSales)),
+                            trailing: Text(
+                              currency.format(c.totalSales),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
                           ),
                         ),
                     ],
