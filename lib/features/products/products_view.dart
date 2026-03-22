@@ -45,12 +45,23 @@ class ProductsView extends StatelessWidget {
 
     return buildPageScaffold(
       'Productos',
-      'CRUD completo con filtros útiles',
+      'Catálogo claro, filtrable y fácil de operar',
       Card(
         child: Padding(
           padding: const EdgeInsets.all(18),
           child: Column(
             children: [
+              buildSectionHeader(
+                context,
+                'Catálogo de productos',
+                'Busca, filtra y administra flores y artículos sin perderte.',
+                trailing: FilledButton.icon(
+                  onPressed: store.canManageCatalog ? onAdd : null,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Agregar producto'),
+                ),
+              ),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   Expanded(
@@ -75,50 +86,89 @@ class ProductsView extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  onPressed: store.canManageCatalog ? onAdd : null,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Agregar producto'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              ...filtered.map(
-                (product) => ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: const Color(0xFFF0E8E3),
-                    child: Icon(
-                      product.iconData,
-                      color: const Color(0xFF835B47),
+              const SizedBox(height: 16),
+              if (filtered.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Text('No hay productos que coincidan con el filtro.'),
+                )
+              else
+                ...filtered.map(
+                  (product) => Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    ),
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: const Color(0xFFF0E8E3),
+                        child: Icon(
+                          product.iconData,
+                          color: const Color(0xFF835B47),
+                        ),
+                      ),
+                      title: Text(product.name),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(product.category),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              buildStatusChip(
+                                context,
+                                'Stock ${product.stock}',
+                                background: product.stock <= product.minStock
+                                    ? const Color(0xFFFFE7E3)
+                                    : const Color(0xFFE8F7EC),
+                                foreground: product.stock <= product.minStock
+                                    ? const Color(0xFF9F2D20)
+                                    : const Color(0xFF215732),
+                              ),
+                              buildStatusChip(
+                                context,
+                                'Mín ${product.minStock}',
+                                background: const Color(0xFFE8EEFF),
+                                foreground: const Color(0xFF294C8A),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      trailing: Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            currency.format(product.price),
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          IconButton(
+                            onPressed: store.canManageCatalog
+                                ? () => onEdit(product)
+                                : null,
+                            tooltip: 'Editar',
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                          IconButton(
+                            onPressed: store.canManageCatalog
+                                ? () => store.deleteProduct(product.id)
+                                : null,
+                            tooltip: 'Eliminar',
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  title: Text(product.name),
-                  subtitle: Text(
-                    '${product.category} • Stock ${product.stock} • Mín ${product.minStock}',
-                  ),
-                  trailing: Wrap(
-                    spacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(currency.format(product.price)),
-                      IconButton(
-                        onPressed: store.canManageCatalog
-                            ? () => onEdit(product)
-                            : null,
-                        icon: const Icon(Icons.edit_outlined),
-                      ),
-                      IconButton(
-                        onPressed: store.canManageCatalog
-                            ? () => store.deleteProduct(product.id)
-                            : null,
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                    ],
-                  ),
                 ),
-              ),
             ],
           ),
         ),

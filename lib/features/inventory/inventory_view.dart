@@ -97,7 +97,7 @@ class _InventoryViewState extends State<InventoryView> {
   Widget build(BuildContext context) {
     return buildPageScaffold(
       'Inventario',
-      'Control visual de existencias y movimientos',
+      'Existencias claras y movimientos fáciles de revisar',
       FutureBuilder<List<StockMovement>>(
         future: widget.store.stockMovements(),
         builder: (context, snapshot) {
@@ -120,67 +120,100 @@ class _InventoryViewState extends State<InventoryView> {
                 child: Padding(
                   padding: const EdgeInsets.all(18),
                   child: Column(
-                    children: widget.store.products
-                        .map(
-                          (product) => Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        product.name,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                        ),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      buildSectionHeader(
+                        context,
+                        'Existencias actuales',
+                        'Detecta rápido qué está sano, bajo o agotado.',
+                      ),
+                      const SizedBox(height: 16),
+                      ...widget.store.products.map(
+                        (product) => Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      product.name,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
                                       ),
-                                      Text(product.category),
-                                    ],
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: 180,
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(999),
-                                    child: LinearProgressIndicator(
-                                      minHeight: 10,
-                                      value:
-                                          (product.stock /
-                                                  (product.minStock * 3))
-                                              .clamp(0, 1),
-                                      backgroundColor: const Color(0xFFE9E3DD),
                                     ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                SizedBox(
-                                  width: 80,
-                                  child: Text(
-                                    '${product.stock} pzs',
-                                    textAlign: TextAlign.end,
-                                    style: TextStyle(
-                                      color: product.stock <= product.minStock
-                                          ? Colors.redAccent
-                                          : Colors.black87,
-                                      fontWeight: FontWeight.w700,
+                                    const SizedBox(height: 4),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        buildStatusChip(
+                                          context,
+                                          product.stock <= 0
+                                              ? 'Sin stock'
+                                              : product.stock <=
+                                                    product.minStock
+                                              ? 'Stock bajo'
+                                              : 'Stock estable',
+                                          background: product.stock <= 0
+                                              ? const Color(0xFFFFE7E3)
+                                              : product.stock <=
+                                                    product.minStock
+                                              ? const Color(0xFFFFF3DE)
+                                              : const Color(0xFFE8F7EC),
+                                          foreground: product.stock <= 0
+                                              ? const Color(0xFF9F2D20)
+                                              : product.stock <=
+                                                    product.minStock
+                                              ? const Color(0xFF8A5A00)
+                                              : const Color(0xFF215732),
+                                        ),
+                                        Text(product.category),
+                                      ],
                                     ),
+                                  ],
+                                ),
+                              ),
+                              SizedBox(
+                                width: 180,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: LinearProgressIndicator(
+                                    minHeight: 10,
+                                    value:
+                                        (product.stock / (product.minStock * 3))
+                                            .clamp(0, 1),
+                                    backgroundColor: const Color(0xFFE9E3DD),
                                   ),
                                 ),
-                                IconButton(
-                                  onPressed: widget.store.canAdjustInventory
-                                      ? () =>
-                                            _showAdjustDialog(context, product)
-                                      : null,
-                                  icon: const Icon(Icons.tune),
+                              ),
+                              const SizedBox(width: 12),
+                              SizedBox(
+                                width: 80,
+                                child: Text(
+                                  '${product.stock} pzs',
+                                  textAlign: TextAlign.end,
+                                  style: TextStyle(
+                                    color: product.stock <= product.minStock
+                                        ? Colors.redAccent
+                                        : Colors.black87,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ],
-                            ),
+                              ),
+                              IconButton(
+                                onPressed: widget.store.canAdjustInventory
+                                    ? () => _showAdjustDialog(context, product)
+                                    : null,
+                                tooltip: 'Ajustar stock',
+                                icon: const Icon(Icons.tune),
+                              ),
+                            ],
                           ),
-                        )
-                        .toList(),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -191,12 +224,10 @@ class _InventoryViewState extends State<InventoryView> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      buildSectionHeader(
+                        context,
                         'Movimientos recientes',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
+                        'Filtra entradas, salidas, mermas y ventas para revisar cambios.',
                       ),
                       const SizedBox(height: 12),
                       Row(

@@ -32,7 +32,7 @@ class DashboardView extends StatelessWidget {
 
         return buildPageScaffold(
           'Dashboard',
-          'Resumen general del negocio',
+          'Vista ejecutiva del negocio para operar sin rodeos',
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -165,22 +165,22 @@ class DashboardView extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 18),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Wrap(
+                spacing: 16,
+                runSpacing: 16,
                 children: [
-                  Expanded(
+                  SizedBox(
+                    width: 520,
                     child: Card(
                       child: Padding(
                         padding: const EdgeInsets.all(20),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            buildSectionHeader(
+                              context,
                               'Pulso del día',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                              ),
+                              'Lectura rápida de operación y desempeño actual.',
                             ),
                             const SizedBox(height: 14),
                             buildSummaryRow(
@@ -213,20 +213,18 @@ class DashboardView extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
+                  SizedBox(
+                    width: 520,
                     child: Card(
                       child: Padding(
                         padding: const EdgeInsets.all(20),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            buildSectionHeader(
+                              context,
                               'Últimas ventas',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                              ),
+                              'Lo más reciente que salió por caja.',
                             ),
                             const SizedBox(height: 14),
                             if (store.sales.isEmpty)
