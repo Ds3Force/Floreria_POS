@@ -216,21 +216,6 @@ class PosStore extends ChangeNotifier {
   }
 
   static Future<void> _seedDefaultsIfEmpty(Database db) async {
-    final count =
-        _firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM products')) ?? 0;
-    if (count == 0) {
-      final batch = db.batch();
-      for (final product in Product.demo) {
-        batch.insert('products', _productMap(product));
-      }
-      for (final customer in Customer.demo) {
-        batch.insert('customers', _customerMap(customer));
-      }
-      for (final order in FlowerOrder.demo) {
-        batch.insert('orders', _orderMap(order));
-      }
-      await batch.commit(noResult: true);
-    }
     final cashierCount =
         _firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM cashiers')) ?? 0;
     if (cashierCount == 0) {
