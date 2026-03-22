@@ -62,6 +62,7 @@ class CashClosure {
 class PosStore extends ChangeNotifier {
   static const _defaultBusinessName = 'Florería POS';
   static const _defaultTicketFooter = 'Gracias por tu compra';
+  static const _databaseFileName = 'floreria_pos.db';
 
   PosStore({
     required this.database,
@@ -978,12 +979,22 @@ class PosStore extends ChangeNotifier {
     final now = DateTime.now();
     final startOfDay = DateTime(now.year, now.month, now.day);
     final endOfDay = startOfDay.add(const Duration(days: 1));
+    final startOfWeek = startOfDay.subtract(Duration(days: now.weekday - 1));
+    final startOfMonth = DateTime(now.year, now.month, 1);
     final salesToday = await salesTotalForRange(
       start: startOfDay,
       end: endOfDay,
     );
     final salesTodayCount = await salesCountForRange(
       start: startOfDay,
+      end: endOfDay,
+    );
+    final salesWeek = await salesTotalForRange(
+      start: startOfWeek,
+      end: endOfDay,
+    );
+    final salesMonth = await salesTotalForRange(
+      start: startOfMonth,
       end: endOfDay,
     );
     final inventoryRows = await database.rawQuery(
@@ -999,6 +1010,8 @@ class PosStore extends ChangeNotifier {
     return {
       'salesToday': salesToday,
       'salesTodayCount': salesTodayCount,
+      'salesWeek': salesWeek,
+      'salesMonth': salesMonth,
       'inventoryValue':
           (inventoryRows.first['inventory_value'] as num?)?.toDouble() ?? 0,
       'lowStock': _firstIntValue(lowStockRows) ?? 0,
@@ -1281,6 +1294,17 @@ class PosStore extends ChangeNotifier {
     if (location == null) return null;
     await File(database.path).copy(location.path);
     return location.path;
+  }
+
+  Future<String?> restoreDatabaseFromBackup() async {
+    final typeGroup = XTypeGroup(label: 'Database', extensions: ['db']);
+    final file = await openFile(acceptedTypeGroups: [typeGroup]);
+    if (file == null) return null;
+    final dir = await getApplicationSupportDirectory();
+    final targetPath = p.join(dir.path, _databaseFileName);
+    await database.close();
+    await File(file.path).copy(targetPath);
+    return targetPath;
   }
 
   Future<void> close() async {

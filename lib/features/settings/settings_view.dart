@@ -52,7 +52,7 @@ class _SettingsViewState extends State<SettingsView> {
 
         return buildPageScaffold(
           'Configuración',
-          'Negocio, ticket y cajeros',
+          'Negocio, ticket, apariencia, respaldo y cajeros',
           Column(
             children: [
               if (widget.store.activeCashier != null)
@@ -72,6 +72,19 @@ class _SettingsViewState extends State<SettingsView> {
                   padding: const EdgeInsets.all(18),
                   child: Column(
                     children: [
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Modo noche'),
+                        subtitle: const Text(
+                          'Cambia la apariencia general de la app',
+                        ),
+                        value: darkMode,
+                        onChanged: (value) async {
+                          setState(() => darkMode = value);
+                          await widget.store.setDarkMode(value);
+                        },
+                      ),
+                      const SizedBox(height: 8),
                       TextField(
                         controller: businessName,
                         decoration: buildInput('Nombre del negocio'),
@@ -116,37 +129,52 @@ class _SettingsViewState extends State<SettingsView> {
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Align(
-                              alignment: Alignment.centerRight,
-                              child: FilledButton.icon(
-                                onPressed: widget.store.canManageCatalog
-                                    ? () async {
-                                        await widget.store.saveBusinessSettings(
-                                          name: businessName.text.trim(),
-                                          phone: businessPhone.text.trim(),
-                                          address: businessAddress.text.trim(),
-                                          ticketFooter: ticketFooter.text
-                                              .trim(),
-                                        );
-                                        if (context.mounted) {
-                                          ScaffoldMessenger.of(
-                                            context,
-                                          ).showSnackBar(
-                                            const SnackBar(
-                                              content: Text(
-                                                'Configuración guardada.',
-                                              ),
-                                            ),
-                                          );
-                                        }
-                                      }
-                                    : null,
-                                icon: const Icon(Icons.save_outlined),
-                                label: const Text('Guardar cambios'),
-                              ),
+                            child: OutlinedButton.icon(
+                              onPressed: () async {
+                                final path = await widget.store
+                                    .restoreDatabaseFromBackup();
+                                if (context.mounted && path != null) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Respaldo restaurado. Cierra y vuelve a abrir la app para cargarlo.',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                              icon: const Icon(Icons.restore_outlined),
+                              label: const Text('Restaurar respaldo'),
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton.icon(
+                          onPressed: widget.store.canManageCatalog
+                              ? () async {
+                                  await widget.store.saveBusinessSettings(
+                                    name: businessName.text.trim(),
+                                    phone: businessPhone.text.trim(),
+                                    address: businessAddress.text.trim(),
+                                    ticketFooter: ticketFooter.text.trim(),
+                                  );
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Configuración guardada.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                }
+                              : null,
+                          icon: const Icon(Icons.save_outlined),
+                          label: const Text('Guardar cambios'),
+                        ),
                       ),
                     ],
                   ),

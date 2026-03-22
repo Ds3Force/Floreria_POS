@@ -27,6 +27,8 @@ class DashboardView extends StatelessWidget {
         final cashToday =
             (stats?['cashToday'] as Map<String, Object?>?) ?? const {};
         final cashTotal = (cashToday['grandTotal'] as num?)?.toDouble() ?? 0;
+        final weekTotal = (stats?['salesWeek'] as num?)?.toDouble() ?? 0;
+        final monthTotal = (stats?['salesMonth'] as num?)?.toDouble() ?? 0;
 
         return buildPageScaffold(
           'Dashboard',
@@ -147,6 +149,18 @@ class DashboardView extends StatelessWidget {
                     currency.format(inventoryValue),
                     Icons.payments_outlined,
                     const Color(0xFFE8EEFF),
+                  ),
+                  _metricCard(
+                    'Semana',
+                    currency.format(weekTotal),
+                    Icons.date_range_rounded,
+                    const Color(0xFFE7F0FF),
+                  ),
+                  _metricCard(
+                    'Mes',
+                    currency.format(monthTotal),
+                    Icons.calendar_month_rounded,
+                    const Color(0xFFF1E8FF),
                   ),
                 ],
               ),
