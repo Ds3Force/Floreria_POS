@@ -54,7 +54,8 @@ class SalesView extends StatelessWidget {
     );
     final discount = double.tryParse(discountController.text) ?? 0;
     final total = (subtotal - discount).clamp(0, 9999999);
-    final previewReference = 'V-PREVIA';
+    const previewReference = 'V-PREVIA';
+
     final history = store.sales.where((sale) {
       final q = salesQuery.trim().toLowerCase();
       final matchesQuery =
@@ -75,518 +76,785 @@ class SalesView extends StatelessWidget {
       return matchesQuery && matchesPayment && matchesDate;
     }).toList();
 
+    final now = DateTime.now();
+    final startOfDay = DateTime(now.year, now.month, now.day);
+    final endOfDay = startOfDay.add(const Duration(days: 1));
+    final salesToday = store.sales.where((sale) {
+      return !sale.createdAt.isBefore(startOfDay) &&
+          sale.createdAt.isBefore(endOfDay);
+    }).toList();
+    final totalToday = salesToday.fold<double>(
+      0,
+      (sum, sale) => sum + sale.total,
+    );
+
     return buildPageScaffold(
       'Ventas',
       'Caja, historial y ticket exportable',
       LayoutBuilder(
         builder: (context, c) {
           final vertical = c.maxWidth < 1100;
+
           final left = Expanded(
-            child: Column(
-              children: [
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Agregar al carrito',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Agregar al carrito',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 12),
-                        DropdownButtonFormField<Customer?>(
-                          initialValue: draft.customer,
-                          items: [
-                            const DropdownMenuItem<Customer?>(
-                              value: null,
-                              child: Text('Venta sin cliente'),
-                            ),
-                            ...store.customers.map(
-                              (c) => DropdownMenuItem<Customer?>(
-                                value: c,
-                                child: Text(c.name),
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<Customer?>(
+                            initialValue: draft.customer,
+                            items: [
+                              const DropdownMenuItem<Customer?>(
+                                value: null,
+                                child: Text('Venta sin cliente'),
                               ),
-                            ),
-                          ],
-                          onChanged: (value) {
-                            draft.customer = value;
-                            onDraftChanged();
-                          },
-                          decoration: buildInput('Cliente'),
-                        ),
-                        const SizedBox(height: 12),
-                        DropdownButtonFormField<Product>(
-                          initialValue: selectedProduct,
-                          items: store.products
-                              .map(
-                                (p) => DropdownMenuItem(
-                                  value: p,
-                                  child: Text(
-                                    '${p.name} • ${currency.format(p.price)} • Stock ${p.stock}',
-                                  ),
+                              ...store.customers.map(
+                                (c) => DropdownMenuItem<Customer?>(
+                                  value: c,
+                                  child: Text(c.name),
                                 ),
-                              )
-                              .toList(),
-                          onChanged: onSelectedProductChanged,
-                          decoration: buildInput('Producto'),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: quantityController,
-                          keyboardType: TextInputType.number,
-                          decoration: buildInput('Cantidad'),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: noteController,
-                          onChanged: (value) {
-                            draft.note = value;
-                            onDraftChanged();
-                          },
-                          decoration: buildInput('Nota de la venta'),
-                          maxLines: 2,
-                        ),
-                        const SizedBox(height: 12),
-                        OutlinedButton.icon(
-                          onPressed: selectedProduct == null
-                              ? null
-                              : () {
-                                  final qty =
-                                      int.tryParse(quantityController.text) ??
-                                      1;
-                                  if (qty > 0) {
-                                    draft.addProduct(selectedProduct!, qty);
-                                    onDraftChanged();
-                                  }
-                                },
-                          icon: const Icon(Icons.add_shopping_cart),
-                          label: const Text('Agregar'),
-                        ),
-                      ],
+                              ),
+                            ],
+                            onChanged: (value) {
+                              draft.customer = value;
+                              onDraftChanged();
+                            },
+                            decoration: buildInput('Cliente'),
+                          ),
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<Product>(
+                            initialValue: selectedProduct,
+                            items: store.products
+                                .map(
+                                  (p) => DropdownMenuItem(
+                                    value: p,
+                                    child: Text(
+                                      '${p.name} • ${currency.format(p.price)} • Stock ${p.stock}',
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: onSelectedProductChanged,
+                            decoration: buildInput('Producto'),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: quantityController,
+                            keyboardType: TextInputType.number,
+                            decoration: buildInput('Cantidad'),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: noteController,
+                            onChanged: (value) {
+                              draft.note = value;
+                              onDraftChanged();
+                            },
+                            decoration: buildInput('Nota de la venta'),
+                            maxLines: 2,
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: selectedProduct == null
+                                ? null
+                                : () {
+                                    final qty =
+                                        int.tryParse(quantityController.text) ??
+                                        1;
+                                    if (qty > 0) {
+                                      draft.addProduct(selectedProduct!, qty);
+                                      onDraftChanged();
+                                    }
+                                  },
+                            icon: const Icon(Icons.add_shopping_cart),
+                            label: const Text('Agregar'),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Historial',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
+                  const SizedBox(height: 16),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Ventas del día',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                onChanged: onSalesQueryChanged,
-                                decoration: buildInput(
-                                  'Buscar folio, cliente, pago o producto',
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 16,
+                            runSpacing: 16,
+                            children: [
+                              buildMetricCard(
+                                'Ventas hoy',
+                                salesToday.length.toString(),
+                                Icons.receipt_long_outlined,
+                              ),
+                              buildMetricCard(
+                                'Total hoy',
+                                currency.format(totalToday),
+                                Icons.savings_outlined,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          if (salesToday.isEmpty)
+                            const Text('Todavía no hay ventas registradas hoy.')
+                          else
+                            ...salesToday
+                                .take(8)
+                                .map(
+                                  (sale) => Card(
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    color: const Color(0xFFF7F4EF),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  sale.reference ?? 'Sin folio',
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                              Text(currency.format(sale.total)),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            '${DateFormat('dd/MM/yyyy HH:mm').format(sale.createdAt)} • ${sale.customerName?.isNotEmpty == true ? sale.customerName! : 'Venta general'} • ${sale.paymentMethod}',
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 8,
+                                            children: [
+                                              OutlinedButton.icon(
+                                                onPressed: () async {
+                                                  final path = await store
+                                                      .exportTicketToFile(
+                                                        items: sale.items,
+                                                        paymentMethod:
+                                                            sale.paymentMethod,
+                                                        discount: sale.discount,
+                                                        customerName:
+                                                            sale.customerName,
+                                                        reference:
+                                                            sale.reference,
+                                                        note: sale.note,
+                                                      );
+                                                  if (context.mounted) {
+                                                    ScaffoldMessenger.of(
+                                                      context,
+                                                    ).showSnackBar(
+                                                      SnackBar(
+                                                        content: Text(
+                                                          'Ticket TXT: $path',
+                                                        ),
+                                                      ),
+                                                    );
+                                                  }
+                                                },
+                                                icon: const Icon(
+                                                  Icons.description_outlined,
+                                                ),
+                                                label: const Text('TXT'),
+                                              ),
+                                              OutlinedButton.icon(
+                                                onPressed: () async {
+                                                  final path = await store
+                                                      .exportTicketToPdf(
+                                                        items: sale.items,
+                                                        paymentMethod:
+                                                            sale.paymentMethod,
+                                                        discount: sale.discount,
+                                                        customerName:
+                                                            sale.customerName,
+                                                        reference:
+                                                            sale.reference,
+                                                        note: sale.note,
+                                                      );
+                                                  if (context.mounted) {
+                                                    ScaffoldMessenger.of(
+                                                      context,
+                                                    ).showSnackBar(
+                                                      SnackBar(
+                                                        content: Text(
+                                                          'Ticket PDF: $path',
+                                                        ),
+                                                      ),
+                                                    );
+                                                  }
+                                                },
+                                                icon: const Icon(
+                                                  Icons.picture_as_pdf_outlined,
+                                                ),
+                                                label: const Text('PDF'),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Historial de ventas',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  onChanged: onSalesQueryChanged,
+                                  decoration: buildInput(
+                                    'Buscar folio, cliente, pago o producto',
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            SizedBox(
-                              width: 190,
-                              child: DropdownButtonFormField<String>(
-                                initialValue: salesPaymentFilter,
-                                items:
-                                    const [
-                                          'Todos',
-                                          'Tarjeta',
-                                          'Efectivo',
-                                          'Transferencia',
-                                        ]
-                                        .map(
-                                          (m) => DropdownMenuItem(
-                                            value: m,
-                                            child: Text(m),
-                                          ),
-                                        )
-                                        .toList(),
-                                onChanged: (value) =>
-                                    onSalesPaymentFilterChanged(
-                                      value ?? 'Todos',
+                              const SizedBox(width: 12),
+                              SizedBox(
+                                width: 190,
+                                child: DropdownButtonFormField<String>(
+                                  initialValue: salesPaymentFilter,
+                                  items:
+                                      const [
+                                            'Todos',
+                                            'Tarjeta',
+                                            'Efectivo',
+                                            'Transferencia',
+                                          ]
+                                          .map(
+                                            (m) => DropdownMenuItem(
+                                              value: m,
+                                              child: Text(m),
+                                            ),
+                                          )
+                                          .toList(),
+                                  onChanged: (value) =>
+                                      onSalesPaymentFilterChanged(
+                                        value ?? 'Todos',
+                                      ),
+                                  decoration: buildInput('Pago'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: onPickSalesDateRange,
+                                icon: const Icon(Icons.date_range_outlined),
+                                label: Text(
+                                  salesDateRange == null
+                                      ? 'Filtrar fechas'
+                                      : '${DateFormat('dd/MM').format(salesDateRange!.start)} - ${DateFormat('dd/MM').format(salesDateRange!.end)}',
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              if (salesDateRange != null)
+                                TextButton(
+                                  onPressed: onClearSalesDateRange,
+                                  child: const Text('Limpiar'),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          if (history.isEmpty)
+                            const Text('Sin ventas que coincidan.')
+                          else
+                            ...history
+                                .take(20)
+                                .map(
+                                  (sale) => ExpansionTile(
+                                    tilePadding: EdgeInsets.zero,
+                                    childrenPadding: const EdgeInsets.only(
+                                      bottom: 8,
                                     ),
-                                decoration: buildInput('Pago'),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: onPickSalesDateRange,
-                              icon: const Icon(Icons.date_range_outlined),
-                              label: Text(
-                                salesDateRange == null
-                                    ? 'Filtrar fechas'
-                                    : '${DateFormat('dd/MM').format(salesDateRange!.start)} - ${DateFormat('dd/MM').format(salesDateRange!.end)}',
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            if (salesDateRange != null)
-                              TextButton(
-                                onPressed: onClearSalesDateRange,
-                                child: const Text('Limpiar'),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        if (history.isEmpty)
-                          const Text('Sin ventas que coincidan.')
-                        else
-                          ...history
-                              .take(10)
-                              .map(
-                                (sale) => ExpansionTile(
-                                  tilePadding: EdgeInsets.zero,
-                                  childrenPadding: const EdgeInsets.only(
-                                    bottom: 8,
-                                  ),
-                                  title: Text(
-                                    '${sale.reference ?? 'Sin folio'} • ${sale.customerName?.isNotEmpty == true ? sale.customerName! : 'Venta general'} • ${sale.paymentMethod}',
-                                  ),
-                                  subtitle: Text(
-                                    DateFormat(
-                                      'dd/MM/yyyy HH:mm',
-                                    ).format(sale.createdAt),
-                                  ),
-                                  trailing: Text(currency.format(sale.total)),
-                                  children: [
-                                    if (sale.note?.isNotEmpty == true)
+                                    title: Text(
+                                      '${sale.reference ?? 'Sin folio'} • ${sale.customerName?.isNotEmpty == true ? sale.customerName! : 'Venta general'} • ${sale.paymentMethod}',
+                                    ),
+                                    subtitle: Text(
+                                      DateFormat(
+                                        'dd/MM/yyyy HH:mm',
+                                      ).format(sale.createdAt),
+                                    ),
+                                    trailing: Text(currency.format(sale.total)),
+                                    children: [
+                                      if (sale.cashierName?.isNotEmpty == true)
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
+                                          ),
+                                          child: Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: Text(
+                                              'Cajero: ${sale.cashierName!}',
+                                            ),
+                                          ),
+                                        ),
+                                      if (sale.note?.isNotEmpty == true)
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
+                                          ),
+                                          child: Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: Text(
+                                              'Nota: ${sale.note!}',
+                                              style: const TextStyle(
+                                                fontStyle: FontStyle.italic,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ...sale.items.map(
+                                        (item) => ListTile(
+                                          dense: true,
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                              ),
+                                          title: Text(item.name),
+                                          subtitle: Text(
+                                            '${item.quantity} x ${currency.format(item.price)}',
+                                          ),
+                                          trailing: Text(
+                                            currency.format(item.total),
+                                          ),
+                                        ),
+                                      ),
                                       Padding(
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 8,
                                           vertical: 4,
                                         ),
-                                        child: Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(
-                                            'Nota: ${sale.note!}',
-                                            style: const TextStyle(
-                                              fontStyle: FontStyle.italic,
+                                        child: Column(
+                                          children: [
+                                            buildSummaryRow(
+                                              'Subtotal',
+                                              currency.format(sale.subtotal),
                                             ),
-                                          ),
-                                        ),
-                                      ),
-                                    ...sale.items.map(
-                                      (item) => ListTile(
-                                        dense: true,
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                              horizontal: 8,
+                                            buildSummaryRow(
+                                              'Descuento',
+                                              currency.format(sale.discount),
                                             ),
-                                        title: Text(item.name),
-                                        subtitle: Text(
-                                          '${item.quantity} x ${currency.format(item.price)}',
+                                            buildSummaryRow(
+                                              'Total',
+                                              currency.format(sale.total),
+                                              bold: true,
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Wrap(
+                                              spacing: 8,
+                                              runSpacing: 8,
+                                              children: [
+                                                OutlinedButton.icon(
+                                                  onPressed: () async {
+                                                    final path = await store
+                                                        .exportTicketToFile(
+                                                          items: sale.items,
+                                                          paymentMethod: sale
+                                                              .paymentMethod,
+                                                          discount:
+                                                              sale.discount,
+                                                          customerName:
+                                                              sale.customerName,
+                                                          reference:
+                                                              sale.reference,
+                                                          note: sale.note,
+                                                        );
+                                                    if (context.mounted) {
+                                                      ScaffoldMessenger.of(
+                                                        context,
+                                                      ).showSnackBar(
+                                                        SnackBar(
+                                                          content: Text(
+                                                            'Ticket TXT: $path',
+                                                          ),
+                                                        ),
+                                                      );
+                                                    }
+                                                  },
+                                                  icon: const Icon(
+                                                    Icons.description_outlined,
+                                                  ),
+                                                  label: const Text(
+                                                    'Reimprimir TXT',
+                                                  ),
+                                                ),
+                                                OutlinedButton.icon(
+                                                  onPressed: () async {
+                                                    final path = await store
+                                                        .exportTicketToPdf(
+                                                          items: sale.items,
+                                                          paymentMethod: sale
+                                                              .paymentMethod,
+                                                          discount:
+                                                              sale.discount,
+                                                          customerName:
+                                                              sale.customerName,
+                                                          reference:
+                                                              sale.reference,
+                                                          note: sale.note,
+                                                        );
+                                                    if (context.mounted) {
+                                                      ScaffoldMessenger.of(
+                                                        context,
+                                                      ).showSnackBar(
+                                                        SnackBar(
+                                                          content: Text(
+                                                            'Ticket PDF: $path',
+                                                          ),
+                                                        ),
+                                                      );
+                                                    }
+                                                  },
+                                                  icon: const Icon(
+                                                    Icons
+                                                        .picture_as_pdf_outlined,
+                                                  ),
+                                                  label: const Text(
+                                                    'Reimprimir PDF',
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
                                         ),
-                                        trailing: Text(
-                                          currency.format(item.total),
-                                        ),
                                       ),
-                                    ),
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 4,
-                                      ),
-                                      child: Column(
-                                        children: [
-                                          buildSummaryRow(
-                                            'Subtotal',
-                                            currency.format(sale.subtotal),
-                                          ),
-                                          buildSummaryRow(
-                                            'Descuento',
-                                            currency.format(sale.discount),
-                                          ),
-                                          buildSummaryRow(
-                                            'Total',
-                                            currency.format(sale.total),
-                                            bold: true,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
 
           final right = SizedBox(
             width: vertical ? double.infinity : 380,
-            child: Card(
-              color: const Color(0xFFF7F4EF),
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Resumen / ticket',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
+            child: SingleChildScrollView(
+              child: Card(
+                color: const Color(0xFFF7F4EF),
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Resumen / ticket',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 20,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: const Color(0xFFE6DED5)),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x12000000),
-                            blurRadius: 14,
-                            offset: Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Center(
-                            child: Column(
-                              children: [
-                                Icon(
-                                  Icons.receipt_long,
-                                  size: 28,
-                                  color: Color(0xFF6D9773),
-                                ),
-                                SizedBox(height: 6),
-                                Text(
-                                  'FLORERÍA POS',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                                SizedBox(height: 2),
-                                Text('Vista previa del ticket'),
-                              ],
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 20,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: const Color(0xFFE6DED5)),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x12000000),
+                              blurRadius: 14,
+                              offset: Offset(0, 6),
                             ),
-                          ),
-                          const SizedBox(height: 14),
-                          _ticketMeta(
-                            'Fecha',
-                            DateFormat(
-                              'dd/MM/yyyy HH:mm',
-                            ).format(DateTime.now()),
-                          ),
-                          _ticketMeta('Folio', previewReference),
-                          if (draft.customer != null)
-                            _ticketMeta('Cliente', draft.customer!.name),
-                          if (draft.note.trim().isNotEmpty)
-                            _ticketMeta('Nota', draft.note.trim()),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 10),
-                            child: Divider(height: 1),
-                          ),
-                          if (draft.items.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 8),
-                              child: Text('Sin artículos'),
-                            )
-                          else
-                            ...draft.items.asMap().entries.map(
-                              (e) => Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            e.value.name,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                        IconButton(
-                                          onPressed: () {
-                                            draft.removeAt(e.key);
-                                            onDraftChanged();
-                                          },
-                                          icon: const Icon(
-                                            Icons.close,
-                                            size: 16,
-                                          ),
-                                          visualDensity: VisualDensity.compact,
-                                        ),
-                                      ],
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Center(
+                              child: Column(
+                                children: [
+                                  Icon(
+                                    Icons.receipt_long,
+                                    size: 28,
+                                    color: Color(0xFF6D9773),
+                                  ),
+                                  SizedBox(height: 6),
+                                  Text(
+                                    'FLORERÍA POS',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 16,
                                     ),
-                                    Text(
-                                      '${e.value.quantity} x ${currency.format(e.value.price)}',
-                                      style: const TextStyle(
-                                        color: Colors.black54,
-                                      ),
-                                    ),
-                                    Align(
-                                      alignment: Alignment.centerRight,
-                                      child: Text(
-                                        currency.format(e.value.total),
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                  SizedBox(height: 2),
+                                  Text('Vista previa del ticket'),
+                                ],
                               ),
                             ),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 10),
-                            child: Divider(height: 1),
+                            const SizedBox(height: 14),
+                            _ticketMeta(
+                              'Fecha',
+                              DateFormat(
+                                'dd/MM/yyyy HH:mm',
+                              ).format(DateTime.now()),
+                            ),
+                            _ticketMeta('Folio', previewReference),
+                            if (draft.customer != null)
+                              _ticketMeta('Cliente', draft.customer!.name),
+                            if (store.activeCashier?.name != null)
+                              _ticketMeta('Cajero', store.activeCashier!.name),
+                            if (draft.note.trim().isNotEmpty)
+                              _ticketMeta('Nota', draft.note.trim()),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 10),
+                              child: Divider(height: 1),
+                            ),
+                            if (draft.items.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 8),
+                                child: Text('Sin artículos'),
+                              )
+                            else
+                              ...draft.items.asMap().entries.map(
+                                (e) => Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              e.value.name,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                          IconButton(
+                                            onPressed: () {
+                                              draft.removeAt(e.key);
+                                              onDraftChanged();
+                                            },
+                                            icon: const Icon(
+                                              Icons.close,
+                                              size: 16,
+                                            ),
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                          ),
+                                        ],
+                                      ),
+                                      Text(
+                                        '${e.value.quantity} x ${currency.format(e.value.price)}',
+                                        style: const TextStyle(
+                                          color: Colors.black54,
+                                        ),
+                                      ),
+                                      Align(
+                                        alignment: Alignment.centerRight,
+                                        child: Text(
+                                          currency.format(e.value.total),
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 10),
+                              child: Divider(height: 1),
+                            ),
+                            buildSummaryRow(
+                              'Subtotal',
+                              currency.format(subtotal),
+                            ),
+                            buildSummaryRow(
+                              'Descuento',
+                              currency.format(discount),
+                            ),
+                            buildSummaryRow(
+                              'Total',
+                              currency.format(total),
+                              bold: true,
+                            ),
+                            const SizedBox(height: 8),
+                            _ticketMeta('Pago', paymentMethod),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: discountController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: buildInput('Descuento'),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: paymentMethod,
+                        items: const ['Tarjeta', 'Efectivo', 'Transferencia']
+                            .map(
+                              (m) => DropdownMenuItem(value: m, child: Text(m)),
+                            )
+                            .toList(),
+                        onChanged: (value) =>
+                            onPaymentMethodChanged(value ?? 'Tarjeta'),
+                        decoration: buildInput('Pago'),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton.icon(
+                              onPressed: draft.items.isEmpty
+                                  ? null
+                                  : () async {
+                                      final path = await store
+                                          .exportTicketToFile(
+                                            items: draft.items,
+                                            paymentMethod: paymentMethod,
+                                            discount: discount,
+                                            customerName: draft.customer?.name,
+                                            reference: previewReference,
+                                            note: draft.note.trim(),
+                                          );
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              'TXT exportado: $path',
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
+                              icon: const Icon(Icons.description_outlined),
+                              label: const Text('TXT'),
+                            ),
                           ),
-                          buildSummaryRow(
-                            'Subtotal',
-                            currency.format(subtotal),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton.icon(
+                              onPressed: draft.items.isEmpty
+                                  ? null
+                                  : () async {
+                                      final path = await store
+                                          .exportTicketToPdf(
+                                            items: draft.items,
+                                            paymentMethod: paymentMethod,
+                                            discount: discount,
+                                            customerName: draft.customer?.name,
+                                            reference: previewReference,
+                                            note: draft.note.trim(),
+                                          );
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              'PDF exportado: $path',
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
+                              icon: const Icon(Icons.picture_as_pdf_outlined),
+                              label: const Text('PDF'),
+                            ),
                           ),
-                          buildSummaryRow(
-                            'Descuento',
-                            currency.format(discount),
-                          ),
-                          buildSummaryRow(
-                            'Total',
-                            currency.format(total),
-                            bold: true,
-                          ),
-                          const SizedBox(height: 8),
-                          _ticketMeta('Pago', paymentMethod),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: discountController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: draft.items.isEmpty
+                            ? null
+                            : () async {
+                                await store.registerSale(
+                                  items: List<CartItem>.from(draft.items),
+                                  paymentMethod: paymentMethod,
+                                  discount: discount,
+                                  customerName: draft.customer?.name,
+                                  note: draft.note.trim().isEmpty
+                                      ? null
+                                      : draft.note.trim(),
+                                );
+                                onSalesQueryChanged('');
+                                noteController.clear();
+                                draft.clear();
+                                onDraftChanged();
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Venta registrada correctamente.',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                        icon: const Icon(Icons.check_circle_outline),
+                        label: const Text('Cobrar'),
                       ),
-                      decoration: buildInput('Descuento'),
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      initialValue: paymentMethod,
-                      items: const ['Tarjeta', 'Efectivo', 'Transferencia']
-                          .map(
-                            (m) => DropdownMenuItem(value: m, child: Text(m)),
-                          )
-                          .toList(),
-                      onChanged: (value) =>
-                          onPaymentMethodChanged(value ?? 'Tarjeta'),
-                      decoration: buildInput('Pago'),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: draft.items.isEmpty
-                                ? null
-                                : () async {
-                                    final path = await store.exportTicketToFile(
-                                      items: draft.items,
-                                      paymentMethod: paymentMethod,
-                                      discount: discount,
-                                      customerName: draft.customer?.name,
-                                      reference: previewReference,
-                                      note: draft.note.trim(),
-                                    );
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text('TXT exportado: $path'),
-                                        ),
-                                      );
-                                    }
-                                  },
-                            icon: const Icon(Icons.description_outlined),
-                            label: const Text('TXT'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: draft.items.isEmpty
-                                ? null
-                                : () async {
-                                    final path = await store.exportTicketToPdf(
-                                      items: draft.items,
-                                      paymentMethod: paymentMethod,
-                                      discount: discount,
-                                      customerName: draft.customer?.name,
-                                      reference: previewReference,
-                                      note: draft.note.trim(),
-                                    );
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text('PDF exportado: $path'),
-                                        ),
-                                      );
-                                    }
-                                  },
-                            icon: const Icon(Icons.picture_as_pdf_outlined),
-                            label: const Text('PDF'),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      onPressed: draft.items.isEmpty
-                          ? null
-                          : () async {
-                              await store.registerSale(
-                                items: draft.items,
-                                paymentMethod: paymentMethod,
-                                discount: discount,
-                                customerName: draft.customer?.name,
-                                note: draft.note.trim().isEmpty
-                                    ? null
-                                    : draft.note.trim(),
-                              );
-                              onSalesQueryChanged('');
-                              noteController.clear();
-                              draft.clear();
-                              onDraftChanged();
-                            },
-                      icon: const Icon(Icons.check_circle_outline),
-                      label: const Text('Cobrar'),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
